@@ -282,16 +282,9 @@ jobs:
           name: macos-artifacts-release
           path: addons/plugin-host/bin
 
-      - name: Sign macOS binaries (ad-hoc)
-        run: |
-          chmod +x addons/plugin-host/bin/macos/debug/bin/plugin-host addons/plugin-host/bin/macos/release/bin/plugin-host
-          codesign --force --sign - addons/plugin-host/bin/macos/debug/bin/plugin-host
-          codesign --force --sign - addons/plugin-host/bin/macos/release/bin/plugin-host
-          codesign --force --sign - addons/plugin-host/bin/macos/debug/backends/libplugin_host_dummy.dylib
-          codesign --force --sign - addons/plugin-host/bin/macos/macos.framework/libpluginhostgodot.macos.template_debug
-
       - name: Verify standalone CLI with dummy backend
         run: |
+          chmod +x addons/plugin-host/bin/macos/debug/bin/plugin-host addons/plugin-host/bin/macos/release/bin/plugin-host
           ./addons/plugin-host/bin/macos/debug/bin/plugin-host --backends-dir addons/plugin-host/bin/macos/debug/backends --list | grep 'dummy://sine'
           ./addons/plugin-host/bin/macos/release/bin/plugin-host --backends-dir addons/plugin-host/bin/macos/debug/backends --info --out /tmp/test_cli.wav dummy://sine
           test -s /tmp/test_cli.wav

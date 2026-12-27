@@ -1,0 +1,15 @@
+@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/audio-plugin-host-targets.cmake")
+
+if(NOT TARGET audio-plugin-host::audiopluginhost)
+    if(TARGET audio-plugin-host::shared AND (BUILD_SHARED_LIBS OR NOT TARGET audio-plugin-host::static))
+        add_library(audio-plugin-host::audiopluginhost INTERFACE IMPORTED)
+        target_link_libraries(audio-plugin-host::audiopluginhost INTERFACE audio-plugin-host::shared)
+    elseif(TARGET audio-plugin-host::static)
+        add_library(audio-plugin-host::audiopluginhost INTERFACE IMPORTED)
+        target_link_libraries(audio-plugin-host::audiopluginhost INTERFACE audio-plugin-host::static)
+    endif()
+endif()
+
+check_required_components(audio-plugin-host)

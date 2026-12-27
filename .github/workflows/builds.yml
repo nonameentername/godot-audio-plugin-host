@@ -17,8 +17,11 @@ concurrency:
 
 jobs:
   linux-build:
-    name: Linux/Ubuntu build
+    name: Linux/Ubuntu build (${{ matrix.environment }})
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        environment: [debug, release]
     env:
       VERSION: v1
     steps:
@@ -42,32 +45,21 @@ jobs:
         with:
           length: 6
 
-      - name: Build godot-plugin-host (Debug)
+      - name: Build godot-plugin-host (${{ matrix.environment }})
         uses: nonameentername/docker-run-action@v3
         with:
           image: ghcr.io/nonameentername/godot-pluginhost-ubuntu:${{ env.VERSION }}
           options: -v ${{ github.workspace }}:${{ github.workspace }} --workdir ${{ github.workspace }} -e BUILD_SHA -e TAG_VERSION
           run: |
-            ./platform/ubuntu/build_debug.sh
+            ./platform/ubuntu/build_${{ matrix.environment }}.sh
         env:
           BUILD_SHA: ${{ steps.short-sha.outputs.sha }}
           TAG_VERSION: ${{ steps.tag.outputs.new_tag }}
 
-      - name: Build godot-plugin-host (Release)
-        uses: nonameentername/docker-run-action@v3
-        with:
-          image: ghcr.io/nonameentername/godot-pluginhost-ubuntu:${{ env.VERSION }}
-          options: -v ${{ github.workspace }}:${{ github.workspace }} --workdir ${{ github.workspace }} -e BUILD_SHA -e TAG_VERSION
-          run: |
-            ./platform/ubuntu/build_release.sh
-        env:
-          BUILD_SHA: ${{ steps.short-sha.outputs.sha }}
-          TAG_VERSION: ${{ steps.tag.outputs.new_tag }}
-
-      - name: Upload Linux artifacts
+      - name: Upload Linux artifacts (${{ matrix.environment }})
         uses: actions/upload-artifact@v4
         with:
-          name: linux-artifacts
+          name: linux-artifacts-${{ matrix.environment }}
           path: addons/plugin-host/bin
 
   verify-linux-build:
@@ -81,17 +73,23 @@ jobs:
           fetch-depth: 1
           submodules: recursive
 
-      - name: Download Linux artifacts
+      - name: Download Linux artifacts (debug)
         uses: actions/download-artifact@v4
         with:
-          name: linux-artifacts
+          name: linux-artifacts-debug
+          path: addons/plugin-host/bin
+
+      - name: Download Linux artifacts (release)
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-artifacts-release
           path: addons/plugin-host/bin
 
       - name: Verify standalone CLI with dummy backend
         run: |
-          chmod +x addons/plugin-host/bin/linux/debug/bin/plugin-host
+          chmod +x addons/plugin-host/bin/linux/debug/bin/plugin-host addons/plugin-host/bin/linux/release/bin/plugin-host
           ./addons/plugin-host/bin/linux/debug/bin/plugin-host --backends-dir addons/plugin-host/bin/linux/debug/backends --list | grep 'dummy://sine'
-          ./addons/plugin-host/bin/linux/debug/bin/plugin-host --backends-dir addons/plugin-host/bin/linux/debug/backends --info --out /tmp/test_cli.wav dummy://sine
+          ./addons/plugin-host/bin/linux/release/bin/plugin-host --backends-dir addons/plugin-host/bin/linux/debug/backends --info --out /tmp/test_cli.wav dummy://sine
           test -s /tmp/test_cli.wav
 
       - name: Install dummy test backend for Godot verification

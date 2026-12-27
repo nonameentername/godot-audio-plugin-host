@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://plugin_editor.gd" id="1_editor"]
+
+[node name="plugin_editor" type="Node2D"]
+script = ExtResource("1_editor")
+
+[node name="ScrollContainer" type="ScrollContainer" parent="."]
+offset_left = 273.0
+offset_right = 1148.0
+offset_bottom = 648.0
+
+[node name="VBoxContainer" type="VBoxContainer" parent="ScrollContainer"]
+layout_mode = 2

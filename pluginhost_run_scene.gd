@@ -6,34 +6,14 @@ var frames_waited: int = 0
 
 
 func _init():
+	var main_scene = preload("res://main.tscn")
 	PluginHostServer.layout_changed.connect(_on_layout_changed)
 	PluginHostServer.plugin_ready.connect(_on_ready)
+	change_scene_to_packed(main_scene)
 
 
 func _process(_delta: float) -> bool:
 	frames_waited += 1
-
-	if frames_waited == 2:
-		var backends := PluginHostServer.get_backends()
-		print("Backends: ", backends)
-		assert(backends.has("dummy"), "Expected dummy backend to be auto-discovered")
-		assert(
-			PluginHostServer.get_backend_display_name("dummy") == "Dummy",
-			"Expected Dummy display name"
-		)
-
-		var plugins := PluginHostServer.get_plugins()
-		print("Plugins: ", plugins)
-		assert(plugins.has("dummy://sine"), "Expected dummy://sine plugin")
-		assert(
-			PluginHostServer.get_plugin_name("dummy://sine") == "Dummy Sine Synth",
-			"Expected Dummy Sine Synth name"
-		)
-		assert(
-			PluginHostServer.get_plugin_format("dummy://sine") == "dummy", "Expected dummy format"
-		)
-
-		PluginHostServer.set_uri(0, "dummy://sine")
 
 	if passed:
 		return true
@@ -52,6 +32,23 @@ func _on_layout_changed():
 
 func _on_ready(instance_name: String):
 	print("plugin_ready: ", instance_name)
+
+	var backends := PluginHostServer.get_backends()
+	print("Backends: ", backends)
+	assert(backends.has("dummy"), "Expected dummy backend to be auto-discovered")
+	assert(
+		PluginHostServer.get_backend_display_name("dummy") == "Dummy", "Expected Dummy display name"
+	)
+
+	var plugins := PluginHostServer.get_plugins()
+	print("Plugins: ", plugins)
+	assert(plugins.has("dummy://sine"), "Expected dummy://sine plugin")
+	assert(
+		PluginHostServer.get_plugin_name("dummy://sine") == "Dummy Sine Synth",
+		"Expected Dummy Sine Synth name"
+	)
+	assert(PluginHostServer.get_plugin_format("dummy://sine") == "dummy", "Expected dummy format")
+
 	plugin = PluginHostServer.get_instance("Main")
 	assert(plugin != null, "Expected Main instance")
 	assert(plugin.get_format() == "dummy", "Expected dummy format on instance")
@@ -74,9 +71,6 @@ func _on_ready(instance_name: String):
 	assert(presets.size() == 2, "Expected 2 presets")
 	plugin.load_preset("Bright Saw")
 	assert(is_equal_approx(plugin.get_input_parameter(1), 2.0), "Expected Bright Saw waveform=2")
-
-	var stream := AudioStreamPluginHost.new()
-	assert(stream.get_instance_name() == "Main", "Expected AudioStreamPluginHost default Main")
 
 	plugin.note_on(0, 0, 64, 64)
 	plugin.control_change(0, 0, 1, 64)

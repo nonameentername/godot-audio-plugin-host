@@ -3,9 +3,9 @@
 [ext_resource type="Script" path="res://main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://plugin_editor.tscn" id="2_editor"]
 
-[sub_resource type="AudioStreamPluginHost" id="AudioStreamPluginHost_1"]
+[sub_resource type="AudioStreamAudioPluginHost" id="AudioStreamAudioPluginHost_1"]
 
-[sub_resource type="AudioStreamPluginHostChannel" id="AudioStreamPluginHostChannel_1"]
+[sub_resource type="AudioStreamAudioPluginHostChannel" id="AudioStreamAudioPluginHostChannel_1"]
 
 [node name="main" type="Node2D"]
 script = ExtResource("1_main")
@@ -66,11 +66,11 @@ offset_bottom = 212.0
 search_bar_enabled = true
 
 [node name="PluginPlayer" type="AudioStreamPlayer" parent="."]
-stream = SubResource("AudioStreamPluginHost_1")
+stream = SubResource("AudioStreamAudioPluginHost_1")
 autoplay = true
 
 [node name="PluginChannelPlayer" type="AudioStreamPlayer" parent="."]
-stream = SubResource("AudioStreamPluginHostChannel_1")
+stream = SubResource("AudioStreamAudioPluginHostChannel_1")
 volume_db = -80.0
 autoplay = true
 

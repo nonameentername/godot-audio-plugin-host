@@ -1,4 +1,4 @@
-#include "plugin_host_backend.h"
+#include "audio_plugin_host_backend.h"
 
 #include <algorithm>
 #include <array>
@@ -41,8 +41,8 @@ struct DummyInstance {
     std::array<Voice, 16> voices{};
 
     std::mutex midi_mutex;
-    std::queue<PluginHostMidiEvent> midi_in;
-    std::queue<PluginHostMidiEvent> midi_out;
+    std::queue<AudioPluginHostMidiEvent> midi_in;
+    std::queue<AudioPluginHostMidiEvent> midi_out;
 };
 
 struct DummyBackendState {
@@ -116,7 +116,7 @@ int dummy_perform(void *user_data, int32_t frames) {
     {
         std::lock_guard<std::mutex> lock(inst->midi_mutex);
         while (!inst->midi_in.empty()) {
-            PluginHostMidiEvent ev = inst->midi_in.front();
+            AudioPluginHostMidiEvent ev = inst->midi_in.front();
             inst->midi_in.pop();
 
             // Echo to MIDI output queue for testing MIDI-out paths
@@ -230,7 +230,7 @@ int32_t dummy_get_out_midi(void *) {
     return 1;
 }
 
-void dummy_write_midi_in(void *user_data, int32_t bus, const PluginHostMidiEvent *ev) {
+void dummy_write_midi_in(void *user_data, int32_t bus, const AudioPluginHostMidiEvent *ev) {
     auto *inst = static_cast<DummyInstance *>(user_data);
     if (!inst || bus != 0 || !ev) {
         return;
@@ -239,7 +239,7 @@ void dummy_write_midi_in(void *user_data, int32_t bus, const PluginHostMidiEvent
     inst->midi_in.push(*ev);
 }
 
-int dummy_read_midi_out(void *user_data, int32_t bus, PluginHostMidiEvent *out_ev) {
+int dummy_read_midi_out(void *user_data, int32_t bus, AudioPluginHostMidiEvent *out_ev) {
     auto *inst = static_cast<DummyInstance *>(user_data);
     if (!inst || bus != 0 || !out_ev) {
         return 0;
@@ -261,7 +261,7 @@ int32_t dummy_get_out_param_count(void *) {
     return 1;
 }
 
-int dummy_get_in_param_info(void *, int32_t index, PluginHostParamInfo *out_info) {
+int dummy_get_in_param_info(void *, int32_t index, AudioPluginHostParamInfo *out_info) {
     if (!out_info || index < 0 || index >= 3) {
         return 0;
     }
@@ -278,7 +278,7 @@ int dummy_get_in_param_info(void *, int32_t index, PluginHostParamInfo *out_info
         out_info->max_value = 1.0f;
         out_info->default_value = 0.25f;
         out_info->step_count = 0;
-        out_info->flags = PLUGIN_HOST_PARAM_FLAG_AUTOMATABLE;
+        out_info->flags = AUDIO_PLUGIN_HOST_PARAM_FLAG_AUTOMATABLE;
     } else if (index == 1) {
         out_info->symbol = dup_str("waveform");
         out_info->name = dup_str("Waveform");
@@ -288,10 +288,11 @@ int dummy_get_in_param_info(void *, int32_t index, PluginHostParamInfo *out_info
         out_info->max_value = 2.0f;
         out_info->default_value = 0.0f;
         out_info->step_count = 2;
-        out_info->flags =
-            PLUGIN_HOST_PARAM_FLAG_STEPPED | PLUGIN_HOST_PARAM_FLAG_ENUMERATION | PLUGIN_HOST_PARAM_FLAG_AUTOMATABLE;
+        out_info->flags = AUDIO_PLUGIN_HOST_PARAM_FLAG_STEPPED | AUDIO_PLUGIN_HOST_PARAM_FLAG_ENUMERATION |
+                          AUDIO_PLUGIN_HOST_PARAM_FLAG_AUTOMATABLE;
         out_info->choice_count = 3;
-        out_info->choices = static_cast<PluginHostParamChoice *>(std::calloc(3, sizeof(PluginHostParamChoice)));
+        out_info->choices =
+            static_cast<AudioPluginHostParamChoice *>(std::calloc(3, sizeof(AudioPluginHostParamChoice)));
         out_info->choices[0] = {dup_str("Sine"), 0.0f};
         out_info->choices[1] = {dup_str("Square"), 1.0f};
         out_info->choices[2] = {dup_str("Saw"), 2.0f};
@@ -304,12 +305,12 @@ int dummy_get_in_param_info(void *, int32_t index, PluginHostParamInfo *out_info
         out_info->max_value = 50.0f;
         out_info->default_value = 0.0f;
         out_info->step_count = 0;
-        out_info->flags = PLUGIN_HOST_PARAM_FLAG_AUTOMATABLE;
+        out_info->flags = AUDIO_PLUGIN_HOST_PARAM_FLAG_AUTOMATABLE;
     }
     return 1;
 }
 
-int dummy_get_out_param_info(void *, int32_t index, PluginHostParamInfo *out_info) {
+int dummy_get_out_param_info(void *, int32_t index, AudioPluginHostParamInfo *out_info) {
     if (!out_info || index != 0) {
         return 0;
     }
@@ -324,11 +325,11 @@ int dummy_get_out_param_info(void *, int32_t index, PluginHostParamInfo *out_inf
     out_info->max_value = 1.0f;
     out_info->default_value = 0.0f;
     out_info->step_count = 0;
-    out_info->flags = PLUGIN_HOST_PARAM_FLAG_READ_ONLY;
+    out_info->flags = AUDIO_PLUGIN_HOST_PARAM_FLAG_READ_ONLY;
     return 1;
 }
 
-void dummy_free_param_info(void *, PluginHostParamInfo *info) {
+void dummy_free_param_info(void *, AudioPluginHostParamInfo *info) {
     if (!info) {
         return;
     }
@@ -372,7 +373,7 @@ float dummy_get_out_param_value(void *user_data, int32_t index) {
 void dummy_set_out_param_value(void *, int32_t, float) {
 }
 
-int dummy_get_presets(void *, PluginHostStringList *out_presets) {
+int dummy_get_presets(void *, AudioPluginHostStringList *out_presets) {
     if (!out_presets) {
         return 0;
     }
@@ -383,7 +384,7 @@ int dummy_get_presets(void *, PluginHostStringList *out_presets) {
     return 1;
 }
 
-void dummy_free_string_list(void *, PluginHostStringList *list) {
+void dummy_free_string_list(void *, AudioPluginHostStringList *list) {
     if (!list || !list->items) {
         return;
     }
@@ -432,19 +433,19 @@ int dummy_can_load(void *, const char *uri) {
     return (uri != nullptr && std::strcmp(uri, DUMMY_URI) == 0) ? 1 : 0;
 }
 
-int dummy_get_plugins(void *, int include_names, PluginHostPluginList *out_list) {
+int dummy_get_plugins(void *, int include_names, AudioPluginHostPluginList *out_list) {
     if (!out_list) {
         return 0;
     }
     out_list->count = 1;
-    out_list->items = static_cast<PluginHostPluginInfo *>(std::calloc(1, sizeof(PluginHostPluginInfo)));
+    out_list->items = static_cast<AudioPluginHostPluginInfo *>(std::calloc(1, sizeof(AudioPluginHostPluginInfo)));
     out_list->items[0].uri = dup_str(DUMMY_URI);
     out_list->items[0].name = dup_str(include_names ? DUMMY_NAME : "");
     out_list->items[0].format_id = dup_str("dummy");
     return 1;
 }
 
-void dummy_free_plugin_list(void *, PluginHostPluginList *list) {
+void dummy_free_plugin_list(void *, AudioPluginHostPluginList *list) {
     if (!list || !list->items) {
         return;
     }
@@ -466,7 +467,7 @@ int dummy_get_plugin_name(void *, const char *uri, char *out_buf, size_t buf_siz
     return 1;
 }
 
-int dummy_create_instance(void *, double sample_rate, int32_t block_size, PluginHostBackendInstance *out_inst) {
+int dummy_create_instance(void *, double sample_rate, int32_t block_size, AudioPluginHostBackendInstance *out_inst) {
     if (!out_inst) {
         return 0;
     }
@@ -512,13 +513,13 @@ void dummy_destroy_backend(void *user_data) {
 
 } // namespace
 
-extern "C" PLUGIN_HOST_BACKEND_EXPORT int plugin_host_create_backend(PluginHostBackend *out_backend) {
+extern "C" AUDIO_PLUGIN_HOST_BACKEND_EXPORT int audio_plugin_host_create_backend(AudioPluginHostBackend *out_backend) {
     if (!out_backend) {
         return 0;
     }
     auto *state = new DummyBackendState();
     std::memset(out_backend, 0, sizeof(*out_backend));
-    out_backend->abi_version = PLUGIN_HOST_BACKEND_ABI_VERSION;
+    out_backend->abi_version = AUDIO_PLUGIN_HOST_BACKEND_ABI_VERSION;
     out_backend->format_id = "dummy";
     out_backend->display_name = "Dummy";
     out_backend->user_data = state;

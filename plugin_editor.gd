@@ -1,7 +1,7 @@
 extends Node2D
 class_name PluginEditor
 
-var plugin: PluginHostInstance
+var plugin: AudioPluginHostInstance
 var slider_scene: PackedScene
 var dropdown_scene: PackedScene
 var container: VBoxContainer
@@ -14,7 +14,7 @@ func _ready():
 	container = $ScrollContainer/VBoxContainer
 
 
-func initialize(plugin_instance: PluginHostInstance):
+func initialize(plugin_instance: AudioPluginHostInstance):
 	plugin = plugin_instance
 	controls_by_index.clear()
 	for child in container.get_children():
@@ -40,7 +40,7 @@ func initialize(plugin_instance: PluginHostInstance):
 			controls_by_index[param.index] = slider
 
 
-func update(plugin_instance: PluginHostInstance):
+func update(plugin_instance: AudioPluginHostInstance):
 	plugin = plugin_instance
 	for param in plugin_instance.get_input_parameters():
 		if not controls_by_index.has(param.index):

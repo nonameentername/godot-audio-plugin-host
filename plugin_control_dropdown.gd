@@ -10,7 +10,7 @@ var param_index: int
 var _updating := false
 
 
-func initialize(param: PluginHostParameter, value: float) -> void:
+func initialize(param: AudioPluginHostParameter, value: float) -> void:
 	param_index = param.index
 	label.text = param.name if not param.name.is_empty() else param.symbol
 

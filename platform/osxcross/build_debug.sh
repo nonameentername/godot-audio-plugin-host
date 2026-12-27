@@ -24,44 +24,44 @@ for ARCH in x86_64 arm64; do
         -DCMAKE_OSX_SYSROOT=${OSXCROSS_SDK} \
         -DCMAKE_OSX_ARCHITECTURES=${ARCH} \
         -DCMAKE_CXX_FLAGS="-stdlib=libc++" \
-        -DPLUGIN_HOST_BUILD_TESTS=ON \
+        -DAUDIO_PLUGIN_HOST_BUILD_TESTS=ON \
         "$dir"
 
     cmake --build . --parallel "$(nproc)"
 done
 
-out_dir=$dir/addons/plugin-host/bin/macos/debug
+out_dir=$dir/addons/audio-plugin-host/bin/macos/debug
 mkdir -p "$out_dir/bin" "$out_dir/lib" "$out_dir/backends"
 
 lipo -create \
-    "$dir/build/osxcross-x86_64/debug/bin/plugin-host" \
-    "$dir/build/osxcross-arm64/debug/bin/plugin-host" \
-    -output "$out_dir/bin/plugin-host"
-chmod +x "$out_dir/bin/plugin-host"
+    "$dir/build/osxcross-x86_64/debug/bin/audio-plugin-host" \
+    "$dir/build/osxcross-arm64/debug/bin/audio-plugin-host" \
+    -output "$out_dir/bin/audio-plugin-host"
+chmod +x "$out_dir/bin/audio-plugin-host"
 
 lipo -create \
-    "$dir/build/osxcross-x86_64/debug/lib/libpluginhost.dylib" \
-    "$dir/build/osxcross-arm64/debug/lib/libpluginhost.dylib" \
-    -output "$out_dir/lib/libpluginhost.dylib"
-chmod +x "$out_dir/lib/libpluginhost.dylib"
+    "$dir/build/osxcross-x86_64/debug/lib/libaudiopluginhost.dylib" \
+    "$dir/build/osxcross-arm64/debug/lib/libaudiopluginhost.dylib" \
+    -output "$out_dir/lib/libaudiopluginhost.dylib"
+chmod +x "$out_dir/lib/libaudiopluginhost.dylib"
 
 lipo -create \
-    "$dir/build/osxcross-x86_64/debug/backends/libplugin_host_dummy.dylib" \
-    "$dir/build/osxcross-arm64/debug/backends/libplugin_host_dummy.dylib" \
-    -output "$out_dir/backends/libplugin_host_dummy.dylib"
-chmod +x "$out_dir/backends/libplugin_host_dummy.dylib"
+    "$dir/build/osxcross-x86_64/debug/backends/libaudio_plugin_host_dummy.dylib" \
+    "$dir/build/osxcross-arm64/debug/backends/libaudio_plugin_host_dummy.dylib" \
+    -output "$out_dir/backends/libaudio_plugin_host_dummy.dylib"
+chmod +x "$out_dir/backends/libaudio_plugin_host_dummy.dylib"
 
 if command -v zsign >/dev/null 2>&1; then
-    zsign -a "$out_dir/bin/plugin-host"
-    zsign -a "$out_dir/lib/libpluginhost.dylib"
-    zsign -a "$out_dir/backends/libplugin_host_dummy.dylib"
+    zsign -a "$out_dir/bin/audio-plugin-host"
+    zsign -a "$out_dir/lib/libaudiopluginhost.dylib"
+    zsign -a "$out_dir/backends/libaudio_plugin_host_dummy.dylib"
 fi
 
-# Build godot-plugin-host (GDExtension universal)
+# Build godot-audio-plugin-host (GDExtension universal)
 export OSXCROSS_ROOT=$OSXCROSS_BASE_DIR
 
 cd "$dir"
 scons -j$(nproc) platform=macos target=template_debug dev_build=yes debug_symbols=yes osxcross_sdk=$OSXCROSS_TARGET api_version=4.8
 
-x86_64-apple-${OSXCROSS_TARGET}-dsymutil addons/plugin-host/bin/macos/macos.framework/libpluginhostgodot.macos.template_debug
-chmod -R a+rX addons/plugin-host/bin/macos/macos.framework/libpluginhostgodot.macos.template_debug.dSYM
+x86_64-apple-${OSXCROSS_TARGET}-dsymutil addons/audio-plugin-host/bin/macos/macos.framework/libaudiopluginhostgodot.macos.template_debug
+chmod -R a+rX addons/audio-plugin-host/bin/macos/macos.framework/libaudiopluginhostgodot.macos.template_debug.dSYM

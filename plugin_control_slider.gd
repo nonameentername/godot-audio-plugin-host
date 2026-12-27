@@ -19,7 +19,7 @@ var _updating := false
 const EPSILON := 0.0001
 
 
-func initialize(param: PluginHostParameter, value: float) -> void:
+func initialize(param: AudioPluginHostParameter, value: float) -> void:
 	param_index = param.index
 	min_value = param.min_value
 	max_value = param.max_value

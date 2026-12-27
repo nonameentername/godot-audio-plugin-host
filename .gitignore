@@ -11,7 +11,7 @@
 .sconsign.dblite
 .vs
 .vscode
-addons/plugin-host/bin
+addons/audio-plugin-host/bin
 
 build
 build-log.txt

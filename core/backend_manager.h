@@ -1,14 +1,14 @@
-#ifndef GODOT_PLUGIN_HOST_BACKEND_MANAGER_H
-#define GODOT_PLUGIN_HOST_BACKEND_MANAGER_H
+#ifndef GODOT_AUDIO_PLUGIN_HOST_BACKEND_MANAGER_H
+#define GODOT_AUDIO_PLUGIN_HOST_BACKEND_MANAGER_H
 
-#include "plugin_host_backend.h"
+#include "audio_plugin_host_backend.h"
 
 #include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
 
-namespace plugin_host {
+namespace audio_plugin_host {
 
 struct PluginRecord {
     std::string uri;
@@ -19,7 +19,7 @@ struct PluginRecord {
 struct LoadedBackend {
     void *library_handle = nullptr;
     std::string library_path;
-    PluginHostBackend vtable{};
+    AudioPluginHostBackend vtable{};
     std::string format_id;
     std::string display_name;
 
@@ -31,7 +31,7 @@ struct LoadedBackend {
 };
 
 struct InstanceHandle {
-    PluginHostBackendInstance vtable{};
+    AudioPluginHostBackendInstance vtable{};
     std::string format_id;
     std::string uri;
     bool valid = false;
@@ -87,6 +87,6 @@ public:
                                                     int32_t block_size) const;
 };
 
-} // namespace plugin_host
+} // namespace audio_plugin_host
 
-#endif /* GODOT_PLUGIN_HOST_BACKEND_MANAGER_H */
+#endif /* GODOT_AUDIO_PLUGIN_HOST_BACKEND_MANAGER_H */

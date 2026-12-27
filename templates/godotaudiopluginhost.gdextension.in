@@ -1,0 +1,19 @@
+[godot-audio-plugin-host]
+
+version = "${version}"
+build = "${build}"
+
+[configuration]
+
+entry_symbol = "godot_audio_plugin_host_library_init"
+compatibility_minimum = 4.8
+reloadable = true
+
+[libraries]
+
+macos.debug = "res://addons/audio-plugin-host/bin/macos/macos.framework/libaudiopluginhostgodot.macos.template_debug"
+macos.release = "res://addons/audio-plugin-host/bin/macos/macos.framework/libaudiopluginhostgodot.macos.template_release"
+windows.debug.x86_64 = "res://addons/audio-plugin-host/bin/windows/libaudiopluginhostgodot.windows.template_debug.dev.x86_64.dll"
+windows.release.x86_64 = "res://addons/audio-plugin-host/bin/windows/libaudiopluginhostgodot.windows.template_release.x86_64.dll"
+linux.debug.x86_64 = "res://addons/audio-plugin-host/bin/linux/libaudiopluginhostgodot.linux.template_debug.dev.x86_64.so"
+linux.release.x86_64 = "res://addons/audio-plugin-host/bin/linux/libaudiopluginhostgodot.linux.template_release.x86_64.so"

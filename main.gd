@@ -2,7 +2,7 @@ extends Node2D
 
 @onready var dropdown: OptionButton = $OptionButton
 var editor: PluginEditor
-var plugin: PluginHostInstance
+var plugin: AudioPluginHostInstance
 var bus = 0
 var channel = 0
 
@@ -13,13 +13,13 @@ func _ready():
 
 	editor = $plugin_editor
 	print(
-		"godot-plugin-host version: ",
-		PluginHostServer.get_version(),
+		"godot-audio-plugin-host version: ",
+		AudioPluginHostServer.get_version(),
 		" build: ",
-		PluginHostServer.get_build()
+		AudioPluginHostServer.get_build()
 	)
-	PluginHostServer.layout_changed.connect(_on_layout_changed)
-	PluginHostServer.plugin_ready.connect(_on_plugin_ready)
+	AudioPluginHostServer.layout_changed.connect(_on_layout_changed)
+	AudioPluginHostServer.plugin_ready.connect(_on_plugin_ready)
 
 
 func _on_layout_changed():
@@ -45,7 +45,7 @@ func _send_midi_info(midi_event):
 
 
 func _on_plugin_ready(_instance_name: String):
-	plugin = PluginHostServer.get_instance("Main")
+	plugin = AudioPluginHostServer.get_instance("Main")
 	if plugin == null:
 		return
 

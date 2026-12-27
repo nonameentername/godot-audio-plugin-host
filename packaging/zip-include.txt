@@ -1,1 +1,1 @@
-addons/plugin-host/*
+addons/audio-plugin-host/*

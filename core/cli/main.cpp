@@ -1,5 +1,5 @@
+#include "audio_plugin_host.h"
 #include "backend_manager.h"
-#include "plugin_host.h"
 
 #include <algorithm>
 #include <cmath>
@@ -285,20 +285,20 @@ bool parse_args(int argc, char **argv, CliOptions &opts) {
     return true;
 }
 
-void dump_param_list(PluginHostHandle *handle, bool is_input) {
-    const int32_t count = is_input ? plugin_host_instance_get_input_parameter_count(handle)
-                                   : plugin_host_instance_get_output_parameter_count(handle);
+void dump_param_list(AudioPluginHostHandle *handle, bool is_input) {
+    const int32_t count = is_input ? audio_plugin_host_instance_get_input_parameter_count(handle)
+                                   : audio_plugin_host_instance_get_output_parameter_count(handle);
     std::cout << (is_input ? "Input" : "Output") << " parameters (" << count << "):\n";
 
     for (int32_t i = 0; i < count; ++i) {
-        PluginHostParamInfo info{};
-        const int ok = is_input ? plugin_host_instance_get_input_parameter_info(handle, i, &info)
-                                : plugin_host_instance_get_output_parameter_info(handle, i, &info);
+        AudioPluginHostParamInfo info{};
+        const int ok = is_input ? audio_plugin_host_instance_get_input_parameter_info(handle, i, &info)
+                                : audio_plugin_host_instance_get_output_parameter_info(handle, i, &info);
         if (!ok) {
             continue;
         }
-        const float cur = is_input ? plugin_host_instance_get_input_parameter_value(handle, i)
-                                   : plugin_host_instance_get_output_parameter_value(handle, i);
+        const float cur = is_input ? audio_plugin_host_instance_get_input_parameter_value(handle, i)
+                                   : audio_plugin_host_instance_get_output_parameter_value(handle, i);
 
         std::cout << "  [" << i << "] " << (info.symbol ? info.symbol : "") << " (\"" << (info.name ? info.name : "")
                   << "\") range=[" << info.min_value << ", " << info.max_value << "] default=" << info.default_value
@@ -312,26 +312,26 @@ void dump_param_list(PluginHostHandle *handle, bool is_input) {
             std::cout << "      choice: " << (info.choices[c].label ? info.choices[c].label : "") << " = "
                       << info.choices[c].value << "\n";
         }
-        plugin_host_instance_free_parameter_info(handle, &info);
+        audio_plugin_host_instance_free_parameter_info(handle, &info);
     }
 }
 
-void apply_param_overrides(PluginHostHandle *handle, const std::vector<std::pair<std::string, float>> &overrides) {
+void apply_param_overrides(AudioPluginHostHandle *handle, const std::vector<std::pair<std::string, float>> &overrides) {
     if (overrides.empty()) {
         return;
     }
-    const int32_t count = plugin_host_instance_get_input_parameter_count(handle);
+    const int32_t count = audio_plugin_host_instance_get_input_parameter_count(handle);
     for (const auto &kv : overrides) {
         bool applied = false;
 
         // First try matching by symbol or name
         for (int32_t i = 0; i < count; ++i) {
-            PluginHostParamInfo info{};
-            if (plugin_host_instance_get_input_parameter_info(handle, i, &info)) {
+            AudioPluginHostParamInfo info{};
+            if (audio_plugin_host_instance_get_input_parameter_info(handle, i, &info)) {
                 const bool match = (info.symbol && kv.first == info.symbol) || (info.name && kv.first == info.name);
-                plugin_host_instance_free_parameter_info(handle, &info);
+                audio_plugin_host_instance_free_parameter_info(handle, &info);
                 if (match) {
-                    plugin_host_instance_set_input_parameter_value(handle, i, kv.second);
+                    audio_plugin_host_instance_set_input_parameter_value(handle, i, kv.second);
                     applied = true;
                     break;
                 }
@@ -343,7 +343,7 @@ void apply_param_overrides(PluginHostHandle *handle, const std::vector<std::pair
             char *end = nullptr;
             long idx = std::strtol(kv.first.c_str(), &end, 10);
             if (end != kv.first.c_str() && *end == '\0' && idx >= 0 && idx < count) {
-                plugin_host_instance_set_input_parameter_value(handle, static_cast<int32_t>(idx), kv.second);
+                audio_plugin_host_instance_set_input_parameter_value(handle, static_cast<int32_t>(idx), kv.second);
                 applied = true;
             }
         }
@@ -354,11 +354,11 @@ void apply_param_overrides(PluginHostHandle *handle, const std::vector<std::pair
     }
 }
 
-bool run_offline(PluginHostHandle *handle, const CliOptions &opts) {
-    const int32_t out_ch = plugin_host_instance_get_output_channel_count(handle);
-    const int32_t in_ch = plugin_host_instance_get_input_channel_count(handle);
-    const int32_t in_midi = plugin_host_instance_get_input_midi_count(handle);
-    const int32_t out_midi = plugin_host_instance_get_output_midi_count(handle);
+bool run_offline(AudioPluginHostHandle *handle, const CliOptions &opts) {
+    const int32_t out_ch = audio_plugin_host_instance_get_output_channel_count(handle);
+    const int32_t in_ch = audio_plugin_host_instance_get_input_channel_count(handle);
+    const int32_t in_midi = audio_plugin_host_instance_get_input_midi_count(handle);
+    const int32_t out_midi = audio_plugin_host_instance_get_output_midi_count(handle);
 
     WavWriter writer;
     if (!writer.open(opts.out_path, static_cast<int32_t>(opts.sample_rate), std::max(out_ch, 1))) {
@@ -384,7 +384,7 @@ bool run_offline(PluginHostHandle *handle, const CliOptions &opts) {
                 const float s = opts.input_gain * static_cast<float>(std::sin(phase));
                 phase += twopi * opts.input_freq_hz / opts.sample_rate;
                 for (int32_t c = 0; c < in_ch; ++c) {
-                    float *buf = plugin_host_instance_get_input_channel_buffer(handle, c);
+                    float *buf = audio_plugin_host_instance_get_input_channel_buffer(handle, c);
                     if (buf != nullptr) {
                         buf[i] = s;
                     }
@@ -392,7 +392,7 @@ bool run_offline(PluginHostHandle *handle, const CliOptions &opts) {
             }
             if (n < block) {
                 for (int32_t c = 0; c < in_ch; ++c) {
-                    float *buf = plugin_host_instance_get_input_channel_buffer(handle, c);
+                    float *buf = audio_plugin_host_instance_get_input_channel_buffer(handle, c);
                     if (buf != nullptr) {
                         std::memset(buf + n, 0, static_cast<size_t>(block - n) * sizeof(float));
                     }
@@ -413,13 +413,13 @@ bool run_offline(PluginHostHandle *handle, const CliOptions &opts) {
 
             if (send_on) {
                 for (int note : triad) {
-                    PluginHostMidiEvent ev{};
+                    AudioPluginHostMidiEvent ev{};
                     ev.frame = 0;
                     ev.size = 3;
                     ev.data[0] = note_on;
                     ev.data[1] = static_cast<uint8_t>(note & 0x7F);
                     ev.data[2] = 100;
-                    plugin_host_instance_write_midi_in(handle, 0, &ev);
+                    audio_plugin_host_instance_write_midi_in(handle, 0, &ev);
                 }
             }
 
@@ -429,25 +429,25 @@ bool run_offline(PluginHostHandle *handle, const CliOptions &opts) {
                     t = n - 1;
                 }
                 for (int note : triad) {
-                    PluginHostMidiEvent ev{};
+                    AudioPluginHostMidiEvent ev{};
                     ev.frame = t;
                     ev.size = 3;
                     ev.data[0] = note_off;
                     ev.data[1] = static_cast<uint8_t>(note & 0x7F);
                     ev.data[2] = 0;
-                    plugin_host_instance_write_midi_in(handle, 0, &ev);
+                    audio_plugin_host_instance_write_midi_in(handle, 0, &ev);
                 }
             }
         }
 
-        if (plugin_host_instance_perform(handle, block) == 0) {
+        if (audio_plugin_host_instance_perform(handle, block) == 0) {
             std::cerr << "Warning: perform() returned 0 at frame " << done << "\n";
             break;
         }
 
         if (opts.dump_midi_out && opts.midi_enabled && out_midi > 0) {
-            PluginHostMidiEvent ev{};
-            while (plugin_host_instance_read_midi_out(handle, 0, &ev)) {
+            AudioPluginHostMidiEvent ev{};
+            while (audio_plugin_host_instance_read_midi_out(handle, 0, &ev)) {
                 std::cout << "  MIDI (frame " << ev.frame << "):";
                 for (int32_t i = 0; i < ev.size && i < 3; ++i) {
                     std::cout << " " << std::hex << static_cast<int>(ev.data[i]) << std::dec;
@@ -457,7 +457,7 @@ bool run_offline(PluginHostHandle *handle, const CliOptions &opts) {
         }
 
         for (int32_t c = 0; c < out_ch; ++c) {
-            float *buf = plugin_host_instance_get_output_channel_buffer(handle, c);
+            float *buf = audio_plugin_host_instance_get_output_channel_buffer(handle, c);
             outs[static_cast<size_t>(c)] = buf ? buf : zero_buf.data();
         }
 
@@ -486,82 +486,82 @@ int main(int argc, char **argv) {
         return opts.show_help ? 0 : 1;
     }
 
-    PluginHostContext *ctx = plugin_host_create();
+    AudioPluginHostContext *ctx = audio_plugin_host_create();
     if (ctx == nullptr) {
-        std::cerr << "Failed to create plugin host context\n";
+        std::cerr << "Failed to create audio plugin host context\n";
         return 1;
     }
 
     // Load explicitly specified backends / dirs, or default to adjacent backends/ directories.
     if (opts.backend_paths.empty() && opts.backend_dirs.empty()) {
         namespace fs = std::filesystem;
-        const std::string exe_dir = plugin_host::BackendManager::get_current_module_dir();
+        const std::string exe_dir = audio_plugin_host::BackendManager::get_current_module_dir();
         if (!exe_dir.empty()) {
-            plugin_host_load_backends_dir(ctx, (fs::path(exe_dir) / "backends").string().c_str());
-            plugin_host_load_backends_dir(ctx, (fs::path(exe_dir).parent_path() / "backends").string().c_str());
+            audio_plugin_host_load_backends_dir(ctx, (fs::path(exe_dir) / "backends").string().c_str());
+            audio_plugin_host_load_backends_dir(ctx, (fs::path(exe_dir).parent_path() / "backends").string().c_str());
         }
-        plugin_host_load_backends_dir(ctx, "backends");
+        audio_plugin_host_load_backends_dir(ctx, "backends");
     } else {
         for (const auto &dir : opts.backend_dirs) {
-            plugin_host_load_backends_dir(ctx, dir.c_str());
+            audio_plugin_host_load_backends_dir(ctx, dir.c_str());
         }
         for (const auto &path : opts.backend_paths) {
-            plugin_host_load_backend(ctx, path.c_str());
+            audio_plugin_host_load_backend(ctx, path.c_str());
         }
     }
 
     for (const auto &sp : opts.search_paths) {
-        plugin_host_set_search_path(ctx, sp.first.c_str(), sp.second.c_str());
+        audio_plugin_host_set_search_path(ctx, sp.first.c_str(), sp.second.c_str());
     }
 
-    const int32_t backend_count = plugin_host_get_backend_count(ctx);
+    const int32_t backend_count = audio_plugin_host_get_backend_count(ctx);
     if (backend_count == 0) {
         std::cerr << "No backends loaded. Pass --backend <path> or --backends-dir <dir>.\n";
-        plugin_host_destroy(ctx);
+        audio_plugin_host_destroy(ctx);
         return 2;
     }
 
     if (opts.list_plugins) {
         std::cout << "Loaded backends (" << backend_count << "):\n";
         for (int32_t i = 0; i < backend_count; ++i) {
-            std::cout << "  - " << plugin_host_get_backend_format_id(ctx, i) << " ("
-                      << plugin_host_get_backend_display_name(ctx, i) << ")\n";
+            std::cout << "  - " << audio_plugin_host_get_backend_format_id(ctx, i) << " ("
+                      << audio_plugin_host_get_backend_display_name(ctx, i) << ")\n";
         }
 
-        PluginHostPluginList list{};
-        if (plugin_host_get_plugins(ctx, nullptr, 1, &list)) {
+        AudioPluginHostPluginList list{};
+        if (audio_plugin_host_get_plugins(ctx, nullptr, 1, &list)) {
             std::cout << "Discovered plugins (" << list.count << "):\n";
             for (size_t i = 0; i < list.count; ++i) {
                 std::cout << "  [" << (list.items[i].format_id ? list.items[i].format_id : "?") << "] "
                           << (list.items[i].name ? list.items[i].name : "") << " -> "
                           << (list.items[i].uri ? list.items[i].uri : "") << "\n";
             }
-            plugin_host_free_plugin_list(&list);
+            audio_plugin_host_free_plugin_list(&list);
         }
 
         if (opts.plugin_uri.empty()) {
-            plugin_host_destroy(ctx);
+            audio_plugin_host_destroy(ctx);
             return 0;
         }
     }
 
-    PluginHostHandle *handle =
-        plugin_host_create_instance(ctx, opts.plugin_uri.c_str(), opts.sample_rate, opts.block_size);
+    AudioPluginHostHandle *handle =
+        audio_plugin_host_create_instance(ctx, opts.plugin_uri.c_str(), opts.sample_rate, opts.block_size);
     if (handle == nullptr) {
         std::cerr << "Failed to load plugin: " << opts.plugin_uri << "\n";
-        plugin_host_destroy(ctx);
+        audio_plugin_host_destroy(ctx);
         return 2;
     }
 
-    if (plugin_host_instance_prepare(handle, opts.block_size) == 0) {
+    if (audio_plugin_host_instance_prepare(handle, opts.block_size) == 0) {
         std::cerr << "Failed to prepare plugin buffers\n";
-        plugin_host_destroy_instance(handle);
-        plugin_host_destroy(ctx);
+        audio_plugin_host_destroy_instance(handle);
+        audio_plugin_host_destroy(ctx);
         return 3;
     }
 
     if (!opts.preset.empty()) {
-        if (plugin_host_instance_load_preset(handle, opts.preset.c_str()) == 0) {
+        if (audio_plugin_host_instance_load_preset(handle, opts.preset.c_str()) == 0) {
             std::cerr << "Warning: failed to load preset: " << opts.preset << "\n";
         }
     }
@@ -570,51 +570,52 @@ int main(int argc, char **argv) {
 
     if (opts.dump_info) {
         char name_buf[256];
-        const char *fmt = plugin_host_get_plugin_format(ctx, opts.plugin_uri.c_str());
-        plugin_host_get_plugin_name(ctx, opts.plugin_uri.c_str(), name_buf, sizeof(name_buf));
+        const char *fmt = audio_plugin_host_get_plugin_format(ctx, opts.plugin_uri.c_str());
+        audio_plugin_host_get_plugin_name(ctx, opts.plugin_uri.c_str(), name_buf, sizeof(name_buf));
         std::cout << "Plugin: " << name_buf << " [" << (fmt ? fmt : "?") << "] (" << opts.plugin_uri << ")\n";
-        std::cout << "Audio channels: in=" << plugin_host_instance_get_input_channel_count(handle)
-                  << " out=" << plugin_host_instance_get_output_channel_count(handle) << "\n";
-        std::cout << "MIDI buses: in=" << plugin_host_instance_get_input_midi_count(handle)
-                  << " out=" << plugin_host_instance_get_output_midi_count(handle) << "\n";
-        plugin_host_instance_dump_info(handle);
+        std::cout << "Audio channels: in=" << audio_plugin_host_instance_get_input_channel_count(handle)
+                  << " out=" << audio_plugin_host_instance_get_output_channel_count(handle) << "\n";
+        std::cout << "MIDI buses: in=" << audio_plugin_host_instance_get_input_midi_count(handle)
+                  << " out=" << audio_plugin_host_instance_get_output_midi_count(handle) << "\n";
+        audio_plugin_host_instance_dump_info(handle);
         dump_param_list(handle, true);
         dump_param_list(handle, false);
 
-        PluginHostStringList presets{};
-        if (plugin_host_instance_get_presets(handle, &presets)) {
+        AudioPluginHostStringList presets{};
+        if (audio_plugin_host_instance_get_presets(handle, &presets)) {
             std::cout << "Presets (" << presets.count << "):\n";
             for (size_t i = 0; i < presets.count; ++i) {
                 std::cout << "  - " << (presets.items[i] ? presets.items[i] : "") << "\n";
             }
-            plugin_host_instance_free_string_list(handle, &presets);
+            audio_plugin_host_instance_free_string_list(handle, &presets);
         }
     }
 
-    if (plugin_host_instance_activate(handle) == 0) {
+    if (audio_plugin_host_instance_activate(handle) == 0) {
         std::cerr << "Failed to activate plugin\n";
-        plugin_host_destroy_instance(handle);
-        plugin_host_destroy(ctx);
+        audio_plugin_host_destroy_instance(handle);
+        audio_plugin_host_destroy(ctx);
         return 3;
     }
 
     const bool ok = run_offline(handle, opts);
 
-    plugin_host_instance_deactivate(handle);
+    audio_plugin_host_instance_deactivate(handle);
 
-    if (opts.dump_info && plugin_host_instance_get_output_parameter_count(handle) > 0) {
+    if (opts.dump_info && audio_plugin_host_instance_get_output_parameter_count(handle) > 0) {
         std::cout << "Output parameters after render:\n";
-        for (int32_t i = 0; i < plugin_host_instance_get_output_parameter_count(handle); ++i) {
-            std::cout << "  [" << i << "] = " << plugin_host_instance_get_output_parameter_value(handle, i) << "\n";
+        for (int32_t i = 0; i < audio_plugin_host_instance_get_output_parameter_count(handle); ++i) {
+            std::cout << "  [" << i << "] = " << audio_plugin_host_instance_get_output_parameter_value(handle, i)
+                      << "\n";
         }
     }
 
     if (ok) {
-        std::cout << "Wrote " << opts.out_path << " (" << plugin_host_instance_get_output_channel_count(handle)
+        std::cout << "Wrote " << opts.out_path << " (" << audio_plugin_host_instance_get_output_channel_count(handle)
                   << " channels)\n";
     }
 
-    plugin_host_destroy_instance(handle);
-    plugin_host_destroy(ctx);
+    audio_plugin_host_destroy_instance(handle);
+    audio_plugin_host_destroy(ctx);
     return ok ? 0 : 4;
 }

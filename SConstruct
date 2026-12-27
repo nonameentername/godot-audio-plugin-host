@@ -25,12 +25,12 @@ def set_build_info(source, target):
 
 
 build_info_source_files = [
-    "templates/godotpluginhost.gdextension.in",
+    "templates/godotaudiopluginhost.gdextension.in",
     "templates/version_generated.gen.h.in",
 ]
 
 build_info_target_files = [
-    "addons/plugin-host/bin/godotpluginhost.gdextension",
+    "addons/audio-plugin-host/bin/godotaudiopluginhost.gdextension",
     "src/version_generated.gen.h",
 ]
 
@@ -44,7 +44,7 @@ def create_build_info_strfunction(target, source, env):
     return f"Creating build info files: {', '.join(str(t) for t in target)}"
 
 
-libname = "libpluginhostgodot"
+libname = "libaudiopluginhostgodot"
 projectdir = "."
 
 if sys.platform == "windows":
@@ -102,12 +102,12 @@ elif env["platform"] == "web":
 elif env["platform"] == "linux":
     env.Append(LIBS=["dl"])
 
-env.Append(CPPDEFINES=["PLUGIN_HOST_STATIC"])
+env.Append(CPPDEFINES=["AUDIO_PLUGIN_HOST_STATIC"])
 env.Append(CPPPATH=["include/", "core/", "src/"])
 
 sources = Glob("src/*.cpp") + [
     "core/backend_manager.cpp",
-    "core/plugin_host_c_api.cpp",
+    "core/audio_plugin_host_c_api.cpp",
 ]
 
 if env.get("asan", False):
@@ -128,7 +128,7 @@ if env["platform"] == "macos":
     platlibname = "{}.{}.{}".format(libname, env["platform"], env["target"])
     file = "{}.framework/{}".format(env["platform"], platlibname)
 
-libraryfile = "addons/plugin-host/bin/{}/{}".format(env["platform"], file)
+libraryfile = "addons/audio-plugin-host/bin/{}/{}".format(env["platform"], file)
 library = env.SharedLibrary(
     libraryfile,
     source=sources,

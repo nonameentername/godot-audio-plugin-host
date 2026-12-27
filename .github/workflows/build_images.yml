@@ -33,7 +33,7 @@ jobs:
         with:
           context: platform/ubuntu
           push: true
-          tags: ghcr.io/nonameentername/godot-pluginhost-ubuntu:${{ env.VERSION }},ghcr.io/nonameentername/godot-pluginhost-ubuntu:latest
+          tags: ghcr.io/nonameentername/godot-audiopluginhost-ubuntu:${{ env.VERSION }},ghcr.io/nonameentername/godot-audiopluginhost-ubuntu:latest
 
   build-and-push-windows-image:
     name: Windows (MinGW)
@@ -59,7 +59,7 @@ jobs:
         with:
           context: platform/mingw
           push: true
-          tags: ghcr.io/nonameentername/godot-pluginhost-mingw:${{ env.VERSION }},ghcr.io/nonameentername/godot-pluginhost-mingw:latest
+          tags: ghcr.io/nonameentername/godot-audiopluginhost-mingw:${{ env.VERSION }},ghcr.io/nonameentername/godot-audiopluginhost-mingw:latest
 
   build-and-push-macos-image:
     name: MacOS (osxcross)
@@ -85,4 +85,4 @@ jobs:
         with:
           context: platform/osxcross
           push: true
-          tags: ghcr.io/nonameentername/godot-pluginhost-osxcross:${{ env.VERSION }},ghcr.io/nonameentername/godot-pluginhost-osxcross:latest
+          tags: ghcr.io/nonameentername/godot-audiopluginhost-osxcross:${{ env.VERSION }},ghcr.io/nonameentername/godot-audiopluginhost-osxcross:latest

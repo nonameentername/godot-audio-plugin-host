@@ -24,33 +24,33 @@ for ARCH in x86_64 arm64; do
         -DCMAKE_OSX_SYSROOT=${OSXCROSS_SDK} \
         -DCMAKE_OSX_ARCHITECTURES=${ARCH} \
         -DCMAKE_CXX_FLAGS="-stdlib=libc++" \
-        -DPLUGIN_HOST_BUILD_TESTS=OFF \
+        -DAUDIO_PLUGIN_HOST_BUILD_TESTS=OFF \
         "$dir"
 
     cmake --build . --parallel "$(nproc)"
 done
 
-out_dir=$dir/addons/plugin-host/bin/macos/release
+out_dir=$dir/addons/audio-plugin-host/bin/macos/release
 mkdir -p "$out_dir/bin" "$out_dir/lib"
 
 lipo -create \
-    "$dir/build/osxcross-x86_64/release/bin/plugin-host" \
-    "$dir/build/osxcross-arm64/release/bin/plugin-host" \
-    -output "$out_dir/bin/plugin-host"
-chmod +x "$out_dir/bin/plugin-host"
+    "$dir/build/osxcross-x86_64/release/bin/audio-plugin-host" \
+    "$dir/build/osxcross-arm64/release/bin/audio-plugin-host" \
+    -output "$out_dir/bin/audio-plugin-host"
+chmod +x "$out_dir/bin/audio-plugin-host"
 
 lipo -create \
-    "$dir/build/osxcross-x86_64/release/lib/libpluginhost.dylib" \
-    "$dir/build/osxcross-arm64/release/lib/libpluginhost.dylib" \
-    -output "$out_dir/lib/libpluginhost.dylib"
-chmod +x "$out_dir/lib/libpluginhost.dylib"
+    "$dir/build/osxcross-x86_64/release/lib/libaudiopluginhost.dylib" \
+    "$dir/build/osxcross-arm64/release/lib/libaudiopluginhost.dylib" \
+    -output "$out_dir/lib/libaudiopluginhost.dylib"
+chmod +x "$out_dir/lib/libaudiopluginhost.dylib"
 
 if command -v zsign >/dev/null 2>&1; then
-    zsign -a "$out_dir/bin/plugin-host"
-    zsign -a "$out_dir/lib/libpluginhost.dylib"
+    zsign -a "$out_dir/bin/audio-plugin-host"
+    zsign -a "$out_dir/lib/libaudiopluginhost.dylib"
 fi
 
-# Build godot-plugin-host (GDExtension universal)
+# Build godot-audio-plugin-host (GDExtension universal)
 export OSXCROSS_ROOT=$OSXCROSS_BASE_DIR
 
 cd "$dir"

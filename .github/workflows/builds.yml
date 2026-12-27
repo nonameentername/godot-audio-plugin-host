@@ -45,10 +45,10 @@ jobs:
         with:
           length: 6
 
-      - name: Build godot-plugin-host (${{ matrix.environment }})
+      - name: Build godot-audio-plugin-host (${{ matrix.environment }})
         uses: nonameentername/docker-run-action@v3
         with:
-          image: ghcr.io/nonameentername/godot-pluginhost-ubuntu:${{ env.VERSION }}
+          image: ghcr.io/nonameentername/godot-audiopluginhost-ubuntu:${{ env.VERSION }}
           options: -v ${{ github.workspace }}:${{ github.workspace }} --workdir ${{ github.workspace }} -e BUILD_SHA -e TAG_VERSION
           run: |
             ./platform/ubuntu/build_${{ matrix.environment }}.sh
@@ -60,7 +60,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: linux-artifacts-${{ matrix.environment }}
-          path: addons/plugin-host/bin
+          path: addons/audio-plugin-host/bin
 
   windows-build:
     name: Windows build (${{ matrix.environment }})
@@ -91,10 +91,10 @@ jobs:
         with:
           length: 6
 
-      - name: Build godot-plugin-host (${{ matrix.environment }})
+      - name: Build godot-audio-plugin-host (${{ matrix.environment }})
         uses: nonameentername/docker-run-action@v3
         with:
-          image: ghcr.io/nonameentername/godot-pluginhost-mingw:${{ env.VERSION }}
+          image: ghcr.io/nonameentername/godot-audiopluginhost-mingw:${{ env.VERSION }}
           options: -v ${{ github.workspace }}:${{ github.workspace }} --workdir ${{ github.workspace }} -e BUILD_SHA -e TAG_VERSION
           run: |
             ./platform/mingw/build_${{ matrix.environment }}.sh
@@ -106,7 +106,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-artifacts-${{ matrix.environment }}
-          path: addons/plugin-host/bin
+          path: addons/audio-plugin-host/bin
 
   macos-build:
     name: MacOS build (${{ matrix.environment }})
@@ -137,10 +137,10 @@ jobs:
         with:
           length: 6
 
-      - name: Build godot-plugin-host (${{ matrix.environment }})
+      - name: Build godot-audio-plugin-host (${{ matrix.environment }})
         uses: nonameentername/docker-run-action@v3
         with:
-          image: ghcr.io/nonameentername/godot-pluginhost-osxcross:${{ env.VERSION }}
+          image: ghcr.io/nonameentername/godot-audiopluginhost-osxcross:${{ env.VERSION }}
           options: -v ${{ github.workspace }}:${{ github.workspace }} --workdir ${{ github.workspace }} -e BUILD_SHA -e TAG_VERSION
           run: |
             ./platform/osxcross/build_${{ matrix.environment }}.sh
@@ -152,7 +152,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: macos-artifacts-${{ matrix.environment }}
-          path: addons/plugin-host/bin
+          path: addons/audio-plugin-host/bin
 
   verify-linux-build:
     name: Verify Linux/Ubuntu build
@@ -169,25 +169,25 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: linux-artifacts-debug
-          path: addons/plugin-host/bin
+          path: addons/audio-plugin-host/bin
 
       - name: Download Linux artifacts (release)
         uses: actions/download-artifact@v4
         with:
           name: linux-artifacts-release
-          path: addons/plugin-host/bin
+          path: addons/audio-plugin-host/bin
 
       - name: Verify standalone CLI with dummy backend
         run: |
-          chmod +x addons/plugin-host/bin/linux/debug/bin/plugin-host addons/plugin-host/bin/linux/release/bin/plugin-host
-          ./addons/plugin-host/bin/linux/debug/bin/plugin-host --backends-dir addons/plugin-host/bin/linux/debug/backends --list | grep 'dummy://sine'
-          ./addons/plugin-host/bin/linux/release/bin/plugin-host --backends-dir addons/plugin-host/bin/linux/debug/backends --info --out /tmp/test_cli.wav dummy://sine
+          chmod +x addons/audio-plugin-host/bin/linux/debug/bin/audio-plugin-host addons/audio-plugin-host/bin/linux/release/bin/audio-plugin-host
+          ./addons/audio-plugin-host/bin/linux/debug/bin/audio-plugin-host --backends-dir addons/audio-plugin-host/bin/linux/debug/backends --list | grep 'dummy://sine'
+          ./addons/audio-plugin-host/bin/linux/release/bin/audio-plugin-host --backends-dir addons/audio-plugin-host/bin/linux/debug/backends --info --out /tmp/test_cli.wav dummy://sine
           test -s /tmp/test_cli.wav
 
       - name: Install dummy test backend for Godot verification
         run: |
-          mkdir -p addons/plugin-host/bin/linux/backends
-          cp addons/plugin-host/bin/linux/debug/backends/libplugin_host_dummy.so addons/plugin-host/bin/linux/backends/
+          mkdir -p addons/audio-plugin-host/bin/linux/backends
+          cp addons/audio-plugin-host/bin/linux/debug/backends/libaudio_plugin_host_dummy.so addons/audio-plugin-host/bin/linux/backends/
 
       - name: Setup Godot
         uses: chickensoft-games/setup-godot@v2
@@ -201,9 +201,9 @@ jobs:
         run: |
           godot --headless --import
 
-      - name: Verify godot-plugin-host
+      - name: Verify godot-audio-plugin-host
         run: |
-          godot --headless --audio-driver Dummy -s pluginhost_run_scene.gd --quit-after 300 2> /dev/null | grep 'it works!'
+          godot --headless --audio-driver Dummy -s audiopluginhost_run_scene.gd --quit-after 300 2> /dev/null | grep 'it works!'
 
   verify-windows-build:
     name: Verify Windows build
@@ -223,25 +223,25 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: windows-artifacts-debug
-          path: addons/plugin-host/bin
+          path: addons/audio-plugin-host/bin
 
       - name: Download Windows artifacts (release)
         uses: actions/download-artifact@v4
         with:
           name: windows-artifacts-release
-          path: addons/plugin-host/bin
+          path: addons/audio-plugin-host/bin
 
       - name: Verify standalone CLI with dummy backend
         run: |
-          ./addons/plugin-host/bin/windows/debug/bin/plugin-host.exe --backends-dir addons/plugin-host/bin/windows/debug/backends --list | grep 'dummy://sine'
-          ./addons/plugin-host/bin/windows/release/bin/plugin-host.exe --backends-dir addons/plugin-host/bin/windows/debug/backends --info --out test_cli.wav dummy://sine
+          ./addons/audio-plugin-host/bin/windows/debug/bin/audio-plugin-host.exe --backends-dir addons/audio-plugin-host/bin/windows/debug/backends --list | grep 'dummy://sine'
+          ./addons/audio-plugin-host/bin/windows/release/bin/audio-plugin-host.exe --backends-dir addons/audio-plugin-host/bin/windows/debug/backends --info --out test_cli.wav dummy://sine
           test -s test_cli.wav
           rm -f test_cli.wav
 
       - name: Install dummy test backend for Godot verification
         run: |
-          mkdir -p addons/plugin-host/bin/windows/backends
-          cp addons/plugin-host/bin/windows/debug/backends/plugin_host_dummy.dll addons/plugin-host/bin/windows/backends/
+          mkdir -p addons/audio-plugin-host/bin/windows/backends
+          cp addons/audio-plugin-host/bin/windows/debug/backends/audio_plugin_host_dummy.dll addons/audio-plugin-host/bin/windows/backends/
 
       - name: Setup Godot
         uses: chickensoft-games/setup-godot@v2
@@ -255,9 +255,9 @@ jobs:
         run: |
           godot --headless --import
 
-      - name: Verify godot-plugin-host
+      - name: Verify godot-audio-plugin-host
         run: |
-          (godot --headless --audio-driver Dummy -s pluginhost_run_scene.gd --quit-after 300 2> NUL || true) | grep 'it works!'
+          (godot --headless --audio-driver Dummy -s audiopluginhost_run_scene.gd --quit-after 300 2> NUL || true) | grep 'it works!'
 
   verify-macos-build:
     name: Verify MacOS build
@@ -274,25 +274,25 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: macos-artifacts-debug
-          path: addons/plugin-host/bin
+          path: addons/audio-plugin-host/bin
 
       - name: Download MacOS artifacts (release)
         uses: actions/download-artifact@v4
         with:
           name: macos-artifacts-release
-          path: addons/plugin-host/bin
+          path: addons/audio-plugin-host/bin
 
       - name: Verify standalone CLI with dummy backend
         run: |
-          chmod +x addons/plugin-host/bin/macos/debug/bin/plugin-host addons/plugin-host/bin/macos/release/bin/plugin-host
-          ./addons/plugin-host/bin/macos/debug/bin/plugin-host --backends-dir addons/plugin-host/bin/macos/debug/backends --list | grep 'dummy://sine'
-          ./addons/plugin-host/bin/macos/release/bin/plugin-host --backends-dir addons/plugin-host/bin/macos/debug/backends --info --out /tmp/test_cli.wav dummy://sine
+          chmod +x addons/audio-plugin-host/bin/macos/debug/bin/audio-plugin-host addons/audio-plugin-host/bin/macos/release/bin/audio-plugin-host
+          ./addons/audio-plugin-host/bin/macos/debug/bin/audio-plugin-host --backends-dir addons/audio-plugin-host/bin/macos/debug/backends --list | grep 'dummy://sine'
+          ./addons/audio-plugin-host/bin/macos/release/bin/audio-plugin-host --backends-dir addons/audio-plugin-host/bin/macos/debug/backends --info --out /tmp/test_cli.wav dummy://sine
           test -s /tmp/test_cli.wav
 
       - name: Install dummy test backend for Godot verification
         run: |
-          mkdir -p addons/plugin-host/bin/macos/backends
-          cp addons/plugin-host/bin/macos/debug/backends/libplugin_host_dummy.dylib addons/plugin-host/bin/macos/backends/
+          mkdir -p addons/audio-plugin-host/bin/macos/backends
+          cp addons/audio-plugin-host/bin/macos/debug/backends/libaudio_plugin_host_dummy.dylib addons/audio-plugin-host/bin/macos/backends/
 
       - name: Setup Godot
         uses: chickensoft-games/setup-godot@v2
@@ -306,9 +306,9 @@ jobs:
         run: |
           godot --headless --import
 
-      - name: Verify godot-plugin-host
+      - name: Verify godot-audio-plugin-host
         run: |
-          godot --headless --audio-driver Dummy -s pluginhost_run_scene.gd --quit-after 300 2> /dev/null | grep 'it works!'
+          godot --headless --audio-driver Dummy -s audiopluginhost_run_scene.gd --quit-after 300 2> /dev/null | grep 'it works!'
 
   publish_artifacts:
     if: ${{ github.ref == 'refs/heads/main' }}
@@ -325,37 +325,37 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: linux-artifacts-debug
-          path: addons/plugin-host/bin
+          path: addons/audio-plugin-host/bin
 
       - name: Download Linux artifacts (release)
         uses: actions/download-artifact@v4
         with:
           name: linux-artifacts-release
-          path: addons/plugin-host/bin
+          path: addons/audio-plugin-host/bin
 
       - name: Download Windows artifacts (debug)
         uses: actions/download-artifact@v4
         with:
           name: windows-artifacts-debug
-          path: addons/plugin-host/bin
+          path: addons/audio-plugin-host/bin
 
       - name: Download Windows artifacts (release)
         uses: actions/download-artifact@v4
         with:
           name: windows-artifacts-release
-          path: addons/plugin-host/bin
+          path: addons/audio-plugin-host/bin
 
       - name: Download MacOS artifacts (debug)
         uses: actions/download-artifact@v4
         with:
           name: macos-artifacts-debug
-          path: addons/plugin-host/bin
+          path: addons/audio-plugin-host/bin
 
       - name: Download MacOS artifacts (release)
         uses: actions/download-artifact@v4
         with:
           name: macos-artifacts-release
-          path: addons/plugin-host/bin
+          path: addons/audio-plugin-host/bin
 
       - name: Update minor version
         id: tag
@@ -367,12 +367,12 @@ jobs:
           RELEASE_BRANCHES: none
 
       - name: Package Godot addon zip
-        run: ./scripts/create_zip.sh godot-plugin-host_${{ env.TAG_VERSION }}.zip
+        run: ./scripts/create_zip.sh godot-audio-plugin-host_${{ env.TAG_VERSION }}.zip
         env:
           TAG_VERSION: ${{ steps.tag.outputs.new_tag }}
 
-      - name: Package SDK zip (headers, libpluginhost, plugin-host CLI)
-        run: ./scripts/create_sdk_zip.sh sdk_godot-plugin-host_${{ env.TAG_VERSION }}.zip
+      - name: Package SDK zip (headers, libaudiopluginhost, audio-plugin-host CLI)
+        run: ./scripts/create_sdk_zip.sh sdk_godot-audio-plugin-host_${{ env.TAG_VERSION }}.zip
         env:
           TAG_VERSION: ${{ steps.tag.outputs.new_tag }}
 
@@ -384,7 +384,7 @@ jobs:
           generate_release_notes: true
           make_latest: true
           files: |
-            godot-plugin-host_${{ env.TAG_VERSION }}.zip
-            sdk_godot-plugin-host_${{ env.TAG_VERSION }}.zip
+            godot-audio-plugin-host_${{ env.TAG_VERSION }}.zip
+            sdk_godot-audio-plugin-host_${{ env.TAG_VERSION }}.zip
         env:
           TAG_VERSION: ${{ steps.tag.outputs.new_tag }}

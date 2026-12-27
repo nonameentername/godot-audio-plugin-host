@@ -1,2 +1,2 @@
-#define GODOT_PLUGIN_HOST_VERSION "${version}"
-#define GODOT_PLUGIN_HOST_BUILD "${build}"
+#define GODOT_AUDIO_PLUGIN_HOST_VERSION "${version}"
+#define GODOT_AUDIO_PLUGIN_HOST_BUILD "${build}"

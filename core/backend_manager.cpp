@@ -14,7 +14,7 @@
 #include <dlfcn.h>
 #endif
 
-namespace plugin_host {
+namespace audio_plugin_host {
 
 namespace {
 
@@ -29,8 +29,8 @@ void close_library(void *handle) {
 #endif
 }
 
-bool validate_backend_vtable(const PluginHostBackend &b) {
-    if (b.abi_version != PLUGIN_HOST_BACKEND_ABI_VERSION) {
+bool validate_backend_vtable(const AudioPluginHostBackend &b) {
+    if (b.abi_version != AUDIO_PLUGIN_HOST_BACKEND_ABI_VERSION) {
         return false;
     }
     if (b.format_id == nullptr || b.format_id[0] == '\0' || b.display_name == nullptr) {
@@ -40,7 +40,7 @@ bool validate_backend_vtable(const PluginHostBackend &b) {
            b.get_plugin_name != nullptr && b.create_instance != nullptr && b.destroy != nullptr;
 }
 
-bool validate_instance_vtable(const PluginHostBackendInstance &inst) {
+bool validate_instance_vtable(const AudioPluginHostBackendInstance &inst) {
     return inst.load_plugin != nullptr && inst.prepare != nullptr && inst.activate != nullptr &&
            inst.deactivate != nullptr && inst.perform != nullptr && inst.get_input_channel_count != nullptr &&
            inst.get_output_channel_count != nullptr && inst.get_input_channel_buffer != nullptr &&
@@ -56,13 +56,16 @@ bool validate_instance_vtable(const PluginHostBackendInstance &inst) {
 bool matches_backend_filename(const std::string &filename) {
 #if defined(_WIN32)
     const std::string ext = ".dll";
-    const bool has_prefix = filename.rfind("plugin_host_", 0) == 0 || filename.rfind("libplugin_host_", 0) == 0;
+    const bool has_prefix =
+        filename.rfind("audio_plugin_host_", 0) == 0 || filename.rfind("libaudio_plugin_host_", 0) == 0;
 #elif defined(__APPLE__)
     const std::string ext = ".dylib";
-    const bool has_prefix = filename.rfind("libplugin_host_", 0) == 0 || filename.rfind("plugin_host_", 0) == 0;
+    const bool has_prefix =
+        filename.rfind("libaudio_plugin_host_", 0) == 0 || filename.rfind("audio_plugin_host_", 0) == 0;
 #else
     const std::string ext = ".so";
-    const bool has_prefix = filename.rfind("libplugin_host_", 0) == 0 || filename.rfind("plugin_host_", 0) == 0;
+    const bool has_prefix =
+        filename.rfind("libaudio_plugin_host_", 0) == 0 || filename.rfind("audio_plugin_host_", 0) == 0;
 #endif
     if (!has_prefix || filename.size() <= ext.size()) {
         return false;
@@ -79,7 +82,7 @@ LoadedBackend::~LoadedBackend() {
     if (vtable.destroy != nullptr) {
         vtable.destroy(vtable.user_data);
     }
-    vtable = PluginHostBackend{};
+    vtable = AudioPluginHostBackend{};
     close_library(library_handle);
     library_handle = nullptr;
 }
@@ -88,7 +91,7 @@ InstanceHandle::~InstanceHandle() {
     if (valid && vtable.destroy != nullptr) {
         vtable.destroy(vtable.user_data);
     }
-    vtable = PluginHostBackendInstance{};
+    vtable = AudioPluginHostBackendInstance{};
     valid = false;
 }
 
@@ -156,44 +159,45 @@ bool BackendManager::load_backend(const std::string &library_path) {
     const std::string resolved_path = ec ? library_path : canonical.string();
 
     if (!fs::is_regular_file(fs::path(resolved_path), ec)) {
-        std::fprintf(stderr, "plugin-host: backend library not found: '%s'\n", resolved_path.c_str());
+        std::fprintf(stderr, "audio-plugin-host: backend library not found: '%s'\n", resolved_path.c_str());
         return false;
     }
 
 #if defined(_WIN32)
     HMODULE handle = LoadLibraryExA(resolved_path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
     if (handle == nullptr) {
-        std::fprintf(stderr, "plugin-host: failed to load backend '%s' (Win32 error %lu)\n", resolved_path.c_str(),
-                     static_cast<unsigned long>(GetLastError()));
+        std::fprintf(stderr, "audio-plugin-host: failed to load backend '%s' (Win32 error %lu)\n",
+                     resolved_path.c_str(), static_cast<unsigned long>(GetLastError()));
         return false;
     }
-    auto create_fn =
-        reinterpret_cast<PluginHostBackendCreateFn>(GetProcAddress(handle, PLUGIN_HOST_BACKEND_ENTRY_SYMBOL));
+    auto create_fn = reinterpret_cast<AudioPluginHostBackendCreateFn>(
+        GetProcAddress(handle, AUDIO_PLUGIN_HOST_BACKEND_ENTRY_SYMBOL));
 #else
     void *handle = dlopen(resolved_path.c_str(), RTLD_LOCAL | RTLD_NOW);
     if (handle == nullptr) {
-        std::fprintf(stderr, "plugin-host: failed to load backend '%s': %s\n", resolved_path.c_str(), dlerror());
+        std::fprintf(stderr, "audio-plugin-host: failed to load backend '%s': %s\n", resolved_path.c_str(), dlerror());
         return false;
     }
-    auto create_fn = reinterpret_cast<PluginHostBackendCreateFn>(dlsym(handle, PLUGIN_HOST_BACKEND_ENTRY_SYMBOL));
+    auto create_fn =
+        reinterpret_cast<AudioPluginHostBackendCreateFn>(dlsym(handle, AUDIO_PLUGIN_HOST_BACKEND_ENTRY_SYMBOL));
 #endif
 
     if (create_fn == nullptr) {
-        std::fprintf(stderr, "plugin-host: backend '%s' missing symbol '%s'\n", resolved_path.c_str(),
-                     PLUGIN_HOST_BACKEND_ENTRY_SYMBOL);
+        std::fprintf(stderr, "audio-plugin-host: backend '%s' missing symbol '%s'\n", resolved_path.c_str(),
+                     AUDIO_PLUGIN_HOST_BACKEND_ENTRY_SYMBOL);
         close_library(handle);
         return false;
     }
 
-    PluginHostBackend candidate{};
+    AudioPluginHostBackend candidate{};
     if (create_fn(&candidate) == 0) {
-        std::fprintf(stderr, "plugin-host: backend '%s' creation returned failure\n", resolved_path.c_str());
+        std::fprintf(stderr, "audio-plugin-host: backend '%s' creation returned failure\n", resolved_path.c_str());
         close_library(handle);
         return false;
     }
 
     if (!validate_backend_vtable(candidate)) {
-        std::fprintf(stderr, "plugin-host: backend '%s' has incompatible ABI (%u) or missing callbacks\n",
+        std::fprintf(stderr, "audio-plugin-host: backend '%s' has incompatible ABI (%u) or missing callbacks\n",
                      resolved_path.c_str(), candidate.abi_version);
         if (candidate.destroy != nullptr) {
             candidate.destroy(candidate.user_data);
@@ -299,7 +303,7 @@ std::vector<PluginRecord> BackendManager::get_plugins(const std::string &format_
             continue;
         }
 
-        PluginHostPluginList list{};
+        AudioPluginHostPluginList list{};
         if (backend->vtable.get_plugins(backend->vtable.user_data, include_names ? 1 : 0, &list) != 0) {
             for (size_t i = 0; i < list.count; ++i) {
                 PluginRecord rec;
@@ -348,13 +352,13 @@ std::unique_ptr<InstanceHandle> BackendManager::create_instance(const std::strin
         return nullptr;
     }
 
-    PluginHostBackendInstance inst{};
+    AudioPluginHostBackendInstance inst{};
     if (backend->vtable.create_instance(backend->vtable.user_data, sample_rate, block_size, &inst) == 0) {
         return nullptr;
     }
 
     if (!validate_instance_vtable(inst)) {
-        std::fprintf(stderr, "plugin-host: backend '%s' returned incomplete instance vtable\n",
+        std::fprintf(stderr, "audio-plugin-host: backend '%s' returned incomplete instance vtable\n",
                      backend->format_id.c_str());
         if (inst.destroy != nullptr) {
             inst.destroy(inst.user_data);
@@ -375,4 +379,4 @@ std::unique_ptr<InstanceHandle> BackendManager::create_instance(const std::strin
     return handle;
 }
 
-} // namespace plugin_host
+} // namespace audio_plugin_host

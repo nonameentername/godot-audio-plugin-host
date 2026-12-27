@@ -12,6 +12,8 @@ Backends using godot-audio-plugin-host
 * [godot-lv2-host](https://github.com/nonameentername/godot-lv2-host) - LV2 audio plugin backend.
 * [godot-vst3-host](https://github.com/nonameentername/godot-vst3-host) - VST3 audio plugin backend.
 * [godot-clap-host](https://github.com/nonameentername/godot-clap-host) - CLAP audio plugin backend.
+* [godot-au-host](https://github.com/nonameentername/godot-au-host) - AU audio plugin backend.
+
 
 How to Install
 --------------

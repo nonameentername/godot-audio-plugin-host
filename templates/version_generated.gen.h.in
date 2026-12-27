@@ -1,0 +1,2 @@
+#define GODOT_PLUGIN_HOST_VERSION "${version}"
+#define GODOT_PLUGIN_HOST_BUILD "${build}"

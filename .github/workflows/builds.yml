@@ -108,6 +108,52 @@ jobs:
           name: windows-artifacts-${{ matrix.environment }}
           path: addons/plugin-host/bin
 
+  macos-build:
+    name: MacOS build (${{ matrix.environment }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        environment: [debug, release]
+    env:
+      VERSION: v1
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          submodules: recursive
+
+      - name: Update minor version
+        id: tag
+        uses: anothrNick/github-tag-action@1.36.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WITH_V: true
+          DRY_RUN: true
+          RELEASE_BRANCHES: none
+
+      - uses: benjlevesque/short-sha@v3.0
+        id: short-sha
+        with:
+          length: 6
+
+      - name: Build godot-plugin-host (${{ matrix.environment }})
+        uses: nonameentername/docker-run-action@v3
+        with:
+          image: ghcr.io/nonameentername/godot-pluginhost-osxcross:${{ env.VERSION }}
+          options: -v ${{ github.workspace }}:${{ github.workspace }} --workdir ${{ github.workspace }} -e BUILD_SHA -e TAG_VERSION
+          run: |
+            ./platform/osxcross/build_${{ matrix.environment }}.sh
+        env:
+          BUILD_SHA: ${{ steps.short-sha.outputs.sha }}
+          TAG_VERSION: ${{ steps.tag.outputs.new_tag }}
+
+      - name: Upload MacOS artifacts (${{ matrix.environment }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-artifacts-${{ matrix.environment }}
+          path: addons/plugin-host/bin
+
   verify-linux-build:
     name: Verify Linux/Ubuntu build
     runs-on: ubuntu-latest
@@ -212,3 +258,61 @@ jobs:
       - name: Verify godot-plugin-host
         run: |
           (godot --headless --audio-driver Dummy -s pluginhost_run_scene.gd --quit-after 300 2> NUL || true) | grep 'it works!'
+
+  verify-macos-build:
+    name: Verify MacOS build
+    runs-on: macos-latest
+    needs: macos-build
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          submodules: recursive
+
+      - name: Download MacOS artifacts (debug)
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-artifacts-debug
+          path: addons/plugin-host/bin
+
+      - name: Download MacOS artifacts (release)
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-artifacts-release
+          path: addons/plugin-host/bin
+
+      - name: Sign macOS binaries (ad-hoc)
+        run: |
+          chmod +x addons/plugin-host/bin/macos/debug/bin/plugin-host addons/plugin-host/bin/macos/release/bin/plugin-host
+          codesign --force --sign - addons/plugin-host/bin/macos/debug/bin/plugin-host
+          codesign --force --sign - addons/plugin-host/bin/macos/release/bin/plugin-host
+          codesign --force --sign - addons/plugin-host/bin/macos/debug/backends/libplugin_host_dummy.dylib
+          codesign --force --sign - addons/plugin-host/bin/macos/macos.framework/libpluginhostgodot.macos.template_debug
+
+      - name: Verify standalone CLI with dummy backend
+        run: |
+          ./addons/plugin-host/bin/macos/debug/bin/plugin-host --backends-dir addons/plugin-host/bin/macos/debug/backends --list | grep 'dummy://sine'
+          ./addons/plugin-host/bin/macos/release/bin/plugin-host --backends-dir addons/plugin-host/bin/macos/debug/backends --info --out /tmp/test_cli.wav dummy://sine
+          test -s /tmp/test_cli.wav
+
+      - name: Install dummy test backend for Godot verification
+        run: |
+          mkdir -p addons/plugin-host/bin/macos/backends
+          cp addons/plugin-host/bin/macos/debug/backends/libplugin_host_dummy.dylib addons/plugin-host/bin/macos/backends/
+
+      - name: Setup Godot
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.8.0
+          use-dotnet: false
+          include-templates: false
+
+      - name: Godot import
+        continue-on-error: true
+        run: |
+          godot --headless --import
+
+      - name: Verify godot-plugin-host
+        run: |
+          godot --headless --audio-driver Dummy -s pluginhost_run_scene.gd --quit-after 300 2> /dev/null | grep 'it works!'

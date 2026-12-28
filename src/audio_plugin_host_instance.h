@@ -11,6 +11,7 @@
 #include <godot_cpp/classes/semaphore.hpp>
 #include <godot_cpp/classes/thread.hpp>
 #include <godot_cpp/templates/vector.hpp>
+#include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
 #include <vector>
@@ -39,6 +40,7 @@ private:
     bool bypass = false;
     float volume_db = 0.0f;
     String uri;
+    PackedByteArray pending_state;
     bool initialized = false;
     double mix_rate = 48000.0;
 
@@ -124,6 +126,15 @@ public:
 
     TypedArray<String> get_presets() const;
     void load_preset(const String &p_preset);
+
+    PackedByteArray get_state() const;
+    bool set_state(const PackedByteArray &p_state);
+
+    bool has_ui() const;
+    bool open_ui();
+    void close_ui();
+    bool is_ui_open() const;
+    void poll_ui();
 
     double get_time_since_last_mix() const;
     double get_time_to_next_mix() const;

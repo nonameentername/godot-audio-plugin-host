@@ -75,6 +75,18 @@ func _on_ready(instance_name: String):
 	plugin.load_preset("Bright Saw")
 	assert(is_equal_approx(plugin.get_input_parameter(1), 2.0), "Expected Bright Saw waveform=2")
 
+	var saved_state := plugin.get_state()
+	assert(saved_state.size() > 0, "Expected non-empty state from dummy backend")
+	plugin.load_preset("Init")
+	assert(is_equal_approx(plugin.get_input_parameter(1), 0.0), "Expected Init waveform=0")
+	assert(plugin.set_state(saved_state), "Expected set_state to restore saved state")
+	assert(
+		is_equal_approx(plugin.get_input_parameter(1), 2.0),
+		"Expected restored waveform=2 after set_state"
+	)
+	assert(not plugin.has_ui(), "Expected dummy backend to report has_ui() == false")
+	assert(not plugin.is_ui_open(), "Expected is_ui_open() == false")
+
 	plugin.note_on(0, 0, 64, 64)
 	plugin.control_change(0, 0, 1, 64)
 	plugin.pitch_bend(0, 0, 8192)

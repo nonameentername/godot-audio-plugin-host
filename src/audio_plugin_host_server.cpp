@@ -35,6 +35,7 @@ AudioPluginHostServer::~AudioPluginHostServer() {
 
     for (int i = 0; i < instances.size(); i++) {
         if (instances[i] != nullptr) {
+            instances[i]->close_ui();
             instances[i]->stop();
             memdelete(instances[i]);
         }
@@ -217,6 +218,25 @@ void AudioPluginHostServer::initialize() {
 }
 
 void AudioPluginHostServer::process() {
+    for (int i = 0; i < instances.size(); i++) {
+        AudioPluginHostInstance *inst = instances[i];
+        if (inst == nullptr) {
+            continue;
+        }
+        const bool was_open = inst->is_ui_open();
+        inst->poll_ui();
+        if (was_open && !inst->is_ui_open()) {
+            edited = true;
+        }
+    }
+}
+
+void AudioPluginHostServer::close_all_uis() {
+    for (int i = 0; i < instances.size(); i++) {
+        if (instances[i] != nullptr) {
+            instances[i]->close_ui();
+        }
+    }
 }
 
 void AudioPluginHostServer::thread_func() {
@@ -667,6 +687,7 @@ void AudioPluginHostServer::set_layout(const Ref<AudioPluginHostLayout> &p_layou
         instance->bypass = p_layout->instances[i].bypass;
         instance->volume_db = p_layout->instances[i].volume_db;
         instance->uri = p_layout->instances[i].uri;
+        instance->pending_state = p_layout->instances[i].state;
         instance_map[instance->instance_name] = instance;
         instances.write[i] = instance;
 
@@ -696,6 +717,7 @@ Ref<AudioPluginHostLayout> AudioPluginHostServer::generate_layout() const {
         state->instances.write[i].bypass = instances[i]->bypass;
         state->instances.write[i].volume_db = instances[i]->volume_db;
         state->instances.write[i].uri = instances[i]->uri;
+        state->instances.write[i].state = instances[i]->get_state();
     }
 
     return state;
@@ -852,6 +874,7 @@ void AudioPluginHostServer::_bind_methods() {
 
     ClassDB::bind_method(D_METHOD("set_layout", "layout"), &AudioPluginHostServer::set_layout);
     ClassDB::bind_method(D_METHOD("generate_layout"), &AudioPluginHostServer::generate_layout);
+    ClassDB::bind_method(D_METHOD("close_all_uis"), &AudioPluginHostServer::close_all_uis);
 
     ClassDB::bind_method(D_METHOD("get_instance", "name"), &AudioPluginHostServer::get_instance);
     ClassDB::bind_method(D_METHOD("get_instance_by_index", "index"), &AudioPluginHostServer::get_instance_by_index);

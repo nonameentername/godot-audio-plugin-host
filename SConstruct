@@ -95,6 +95,10 @@ env = SConscript("godot-cpp/SConstruct", {"env": env, "customs": customs})
 
 if env["platform"] == "windows":
     env.Append(CPPFLAGS=["-DMINGW"])
+    env.Append(LIBS=["user32", "gdi32"])
+elif env["platform"] == "macos":
+    env.Append(LINKFLAGS=["-framework", "AppKit", "-framework", "CoreGraphics"])
+    env.Append(LIBS=["objc"])
 elif env["platform"] == "web":
     if env["dev_build"]:
         env.Append(CPPFLAGS=["-g"])
@@ -108,6 +112,7 @@ env.Append(CPPPATH=["include/", "core/", "src/"])
 sources = Glob("src/*.cpp") + [
     "core/backend_manager.cpp",
     "core/audio_plugin_host_c_api.cpp",
+    "core/native_window.cpp",
 ]
 
 if env.get("asan", False):

@@ -2,6 +2,7 @@
 #include "backend_manager.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -11,6 +12,7 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -125,7 +127,10 @@ struct CliOptions {
     std::vector<std::pair<std::string, float>> param_overrides;
     std::string plugin_uri;
     std::string out_path = "out.wav";
+    bool out_explicit = false;
     std::string preset;
+    std::string load_state_path;
+    std::string save_state_path;
     double duration_sec = 3.0;
     double sample_rate = 48000.0;
     int32_t block_size = 1024;
@@ -136,6 +141,7 @@ struct CliOptions {
     bool list_plugins = false;
     bool dump_info = false;
     bool dump_midi_out = false;
+    bool open_ui = false;
     bool show_help = false;
 };
 
@@ -147,6 +153,9 @@ void print_usage(const char *argv0) {
               << "  --search-path <fmt>=<dir>     Set plugin search path for a format (e.g. lv2=/path)\n"
               << "  --list                        List all loaded backends and discovered plugins\n"
               << "  --info                        Print plugin channels, MIDI buses, parameters, and presets\n"
+              << "  --ui                          Open the plugin's native UI window until closed\n"
+              << "  --load-state <path>           Load saved binary plugin state from file\n"
+              << "  --save-state <path>           Save binary plugin state to file after UI/render\n"
               << "  --out <path>                  Output WAV file path (default: out.wav)\n"
               << "  --duration <sec>              Render duration in seconds (default: 3.0)\n"
               << "  --sample-rate <hz>            Sample rate in Hz (default: 48000)\n"
@@ -223,12 +232,27 @@ bool parse_args(int argc, char **argv, CliOptions &opts) {
             opts.list_plugins = true;
         } else if (arg == "--info") {
             opts.dump_info = true;
+        } else if (arg == "--ui") {
+            opts.open_ui = true;
+        } else if (arg == "--load-state") {
+            const char *v = need_val("--load-state");
+            if (!v) {
+                return false;
+            }
+            opts.load_state_path = v;
+        } else if (arg == "--save-state") {
+            const char *v = need_val("--save-state");
+            if (!v) {
+                return false;
+            }
+            opts.save_state_path = v;
         } else if (arg == "--out") {
             const char *v = need_val("--out");
             if (!v) {
                 return false;
             }
             opts.out_path = v;
+            opts.out_explicit = true;
         } else if (arg == "--duration") {
             const char *v = need_val("--duration");
             if (!v) {
@@ -560,6 +584,28 @@ int main(int argc, char **argv) {
         return 3;
     }
 
+    if (!opts.load_state_path.empty()) {
+        std::ifstream sf(opts.load_state_path, std::ios::binary | std::ios::ate);
+        if (!sf.is_open()) {
+            std::cerr << "Failed to open state file: " << opts.load_state_path << "\n";
+            audio_plugin_host_destroy_instance(handle);
+            audio_plugin_host_destroy(ctx);
+            return 3;
+        }
+        const std::streamsize sz = sf.tellg();
+        sf.seekg(0, std::ios::beg);
+        std::vector<uint8_t> bytes(sz > 0 ? static_cast<size_t>(sz) : 0);
+        if (sz > 0 && !sf.read(reinterpret_cast<char *>(bytes.data()), sz)) {
+            std::cerr << "Failed to read state file: " << opts.load_state_path << "\n";
+            audio_plugin_host_destroy_instance(handle);
+            audio_plugin_host_destroy(ctx);
+            return 3;
+        }
+        if (audio_plugin_host_instance_set_state(handle, bytes.data(), bytes.size()) == 0) {
+            std::cerr << "Warning: plugin rejected loaded state from: " << opts.load_state_path << "\n";
+        }
+    }
+
     if (!opts.preset.empty()) {
         if (audio_plugin_host_instance_load_preset(handle, opts.preset.c_str()) == 0) {
             std::cerr << "Warning: failed to load preset: " << opts.preset << "\n";
@@ -573,6 +619,7 @@ int main(int argc, char **argv) {
         const char *fmt = audio_plugin_host_get_plugin_format(ctx, opts.plugin_uri.c_str());
         audio_plugin_host_get_plugin_name(ctx, opts.plugin_uri.c_str(), name_buf, sizeof(name_buf));
         std::cout << "Plugin: " << name_buf << " [" << (fmt ? fmt : "?") << "] (" << opts.plugin_uri << ")\n";
+        std::cout << "Native UI: " << (audio_plugin_host_instance_has_ui(handle) ? "yes" : "no") << "\n";
         std::cout << "Audio channels: in=" << audio_plugin_host_instance_get_input_channel_count(handle)
                   << " out=" << audio_plugin_host_instance_get_output_channel_count(handle) << "\n";
         std::cout << "MIDI buses: in=" << audio_plugin_host_instance_get_input_midi_count(handle)
@@ -598,7 +645,48 @@ int main(int argc, char **argv) {
         return 3;
     }
 
-    const bool ok = run_offline(handle, opts);
+    if (opts.open_ui) {
+        char name_buf[256] = {0};
+        audio_plugin_host_get_plugin_name(ctx, opts.plugin_uri.c_str(), name_buf, sizeof(name_buf));
+        const char *title = name_buf[0] != '\0' ? name_buf : opts.plugin_uri.c_str();
+        if (audio_plugin_host_instance_open_ui(handle, title) == 0) {
+            std::cerr << "Failed to open native UI for plugin: " << opts.plugin_uri << "\n";
+            audio_plugin_host_instance_deactivate(handle);
+            audio_plugin_host_destroy_instance(handle);
+            audio_plugin_host_destroy(ctx);
+            return 4;
+        }
+        std::cout << "Opened UI for " << title << " (close window to continue)...\n";
+        while (audio_plugin_host_instance_is_ui_open(handle)) {
+            audio_plugin_host_pump_os_events();
+            audio_plugin_host_instance_poll_ui(handle);
+            std::this_thread::sleep_for(std::chrono::milliseconds(16));
+        }
+    }
+
+    bool ok = true;
+    if (!opts.open_ui || opts.out_explicit) {
+        ok = run_offline(handle, opts);
+    }
+
+    if (!opts.save_state_path.empty()) {
+        AudioPluginHostBlob blob{};
+        if (audio_plugin_host_instance_get_state(handle, &blob) != 0) {
+            std::ofstream sf(opts.save_state_path, std::ios::binary | std::ios::trunc);
+            if (!sf.is_open()) {
+                std::cerr << "Failed to open state output file: " << opts.save_state_path << "\n";
+                ok = false;
+            } else {
+                if (blob.data != nullptr && blob.size > 0) {
+                    sf.write(reinterpret_cast<const char *>(blob.data), static_cast<std::streamsize>(blob.size));
+                }
+                std::cout << "Saved state (" << blob.size << " bytes) to " << opts.save_state_path << "\n";
+            }
+            audio_plugin_host_instance_free_state(handle, &blob);
+        } else {
+            std::cerr << "Warning: plugin does not support state serialization\n";
+        }
+    }
 
     audio_plugin_host_instance_deactivate(handle);
 
@@ -610,7 +698,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    if (ok) {
+    if (ok && (!opts.open_ui || opts.out_explicit)) {
         std::cout << "Wrote " << opts.out_path << " (" << audio_plugin_host_instance_get_output_channel_count(handle)
                   << " channels)\n";
     }

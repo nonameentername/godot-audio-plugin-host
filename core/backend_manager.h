@@ -2,7 +2,9 @@
 #define GODOT_AUDIO_PLUGIN_HOST_BACKEND_MANAGER_H
 
 #include "audio_plugin_host_backend.h"
+#include "native_window.h"
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -32,15 +34,34 @@ struct LoadedBackend {
 
 struct InstanceHandle {
     AudioPluginHostBackendInstance vtable{};
+    uint32_t abi_version = 1;
     std::string format_id;
     std::string uri;
     bool valid = false;
+
+    std::unique_ptr<NativePluginWindow> ui_window;
+    bool ui_open = false;
+    std::atomic<bool> ui_close_requested{false};
 
     InstanceHandle() = default;
     ~InstanceHandle();
 
     InstanceHandle(const InstanceHandle &) = delete;
     InstanceHandle &operator=(const InstanceHandle &) = delete;
+
+    int get_state(AudioPluginHostBlob *out_state);
+    void free_state(AudioPluginHostBlob *state);
+    int set_state(const uint8_t *data, size_t size);
+
+    int has_ui() const;
+    bool open_ui(const std::string &title);
+    void close_ui();
+    void poll_ui();
+    bool is_ui_open() const;
+
+private:
+    static int s_request_resize(void *host_data, int32_t width, int32_t height);
+    static void s_request_close(void *host_data);
 };
 
 class BackendManager {

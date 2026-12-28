@@ -8,7 +8,8 @@
 extern "C" {
 #endif
 
-#define AUDIO_PLUGIN_HOST_BACKEND_ABI_VERSION 1u
+#define AUDIO_PLUGIN_HOST_BACKEND_ABI_VERSION 2u
+#define AUDIO_PLUGIN_HOST_BACKEND_ABI_VERSION_MIN 1u
 #define AUDIO_PLUGIN_HOST_BACKEND_ENTRY_SYMBOL "audio_plugin_host_create_backend"
 
 #if defined(_WIN32)
@@ -47,6 +48,34 @@ typedef struct AudioPluginHostStringList {
     const char **items;
     size_t count;
 } AudioPluginHostStringList;
+
+/**
+ * Opaque binary state buffer returned by get_state() and released via free_state().
+ */
+typedef struct AudioPluginHostBlob {
+    uint8_t *data;
+    size_t size;
+} AudioPluginHostBlob;
+
+/**
+ * Return value of AudioPluginHostBackendInstance::has_ui().
+ */
+enum AudioPluginHostUiType {
+    AUDIO_PLUGIN_HOST_UI_NONE = 0,     /* Plugin has no native graphical UI */
+    AUDIO_PLUGIN_HOST_UI_EMBEDDED = 1, /* Host creates a native window and passes its handle into open_ui() */
+    AUDIO_PLUGIN_HOST_UI_FLOATING = 2, /* Plugin creates and owns its own top-level floating window */
+};
+
+/**
+ * Host callbacks passed into open_ui() so the plugin UI can request window resize or close.
+ */
+typedef struct AudioPluginHostUiHostCallbacks {
+    void *host_data;
+    /** Request that the host resize the containing window to (width, height). Returns non-zero on success. */
+    int (*request_resize)(void *host_data, int32_t width, int32_t height);
+    /** Notify the host that the plugin wants its UI window closed. */
+    void (*request_close)(void *host_data);
+} AudioPluginHostUiHostCallbacks;
 
 typedef struct AudioPluginHostParamChoice {
     const char *label;
@@ -146,6 +175,38 @@ typedef struct AudioPluginHostBackendInstance {
 
     /** Required: release all resources owned by this plugin instance. */
     void (*destroy)(void *user_data);
+
+    /* --- ABI v2 optional extensions (all nullable; only read when backend->abi_version >= 2) --- */
+
+    /** Optional (nullable): serialize full plugin state into out_state. Free with free_state(). */
+    int (*get_state)(void *user_data, AudioPluginHostBlob *out_state);
+    void (*free_state)(void *user_data, AudioPluginHostBlob *state);
+
+    /** Optional (nullable): restore plugin state previously returned by get_state(). */
+    int (*set_state)(void *user_data, const uint8_t *data, size_t size);
+
+    /** Optional (nullable): returns an AudioPluginHostUiType (0=none, 1=embedded, 2=floating). */
+    int (*has_ui)(void *user_data);
+
+    /**
+     * Optional (nullable): attach or open the plugin's native UI.
+     * For embedded UIs: window_api is "x11", "win32", or "cocoa" and parent_window is the native handle
+     * (X11 Window cast to void*, HWND, or NSView*).
+     * For floating UIs: window_api and parent_window are NULL.
+     * Populates *out_width, *out_height, and *out_resizable (non-zero if resizable). Returns non-zero on success.
+     */
+    int (*open_ui)(void *user_data, const char *window_api, void *parent_window,
+                   const AudioPluginHostUiHostCallbacks *callbacks, int32_t *out_width, int32_t *out_height,
+                   int *out_resizable);
+
+    /** Optional (nullable): notify the plugin UI that the host window was resized by the user. */
+    void (*resize_ui)(void *user_data, int32_t width, int32_t height);
+
+    /** Optional (nullable): pump plugin UI timers/events on the main thread (~60 Hz). */
+    void (*poll_ui)(void *user_data);
+
+    /** Optional (nullable): detach and destroy the plugin UI before the host destroys parent_window. */
+    void (*close_ui)(void *user_data);
 } AudioPluginHostBackendInstance;
 
 /**

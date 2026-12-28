@@ -103,6 +103,7 @@ public:
     bool load_default_layout();
     void set_layout(const Ref<AudioPluginHostLayout> &p_layout);
     Ref<AudioPluginHostLayout> generate_layout() const;
+    void close_all_uis();
 
     Error start();
     void lock();

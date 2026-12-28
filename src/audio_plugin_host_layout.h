@@ -3,6 +3,7 @@
 
 #include <godot_cpp/classes/resource.hpp>
 #include <godot_cpp/templates/vector.hpp>
+#include <godot_cpp/variant/packed_byte_array.hpp>
 
 namespace godot {
 
@@ -17,6 +18,7 @@ class AudioPluginHostLayout : public Resource {
         bool bypass = false;
         float volume_db = 0.0f;
         String uri;
+        PackedByteArray state;
 
         PluginEntry() {
         }

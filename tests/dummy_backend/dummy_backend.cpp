@@ -412,6 +412,42 @@ int dummy_load_preset(void *user_data, const char *preset) {
     return 0;
 }
 
+int dummy_get_state(void *user_data, AudioPluginHostBlob *out_state) {
+    auto *inst = static_cast<DummyInstance *>(user_data);
+    if (!inst || !out_state) {
+        return 0;
+    }
+    constexpr size_t kStateSize = 4 + sizeof(float) * 3;
+    auto *buf = static_cast<uint8_t *>(std::malloc(kStateSize));
+    if (!buf) {
+        return 0;
+    }
+    std::memcpy(buf, "DUM1", 4);
+    std::memcpy(buf + 4, inst->input_params.data(), sizeof(float) * 3);
+    out_state->data = buf;
+    out_state->size = kStateSize;
+    return 1;
+}
+
+void dummy_free_state(void *, AudioPluginHostBlob *state) {
+    if (!state) {
+        return;
+    }
+    std::free(state->data);
+    state->data = nullptr;
+    state->size = 0;
+}
+
+int dummy_set_state(void *user_data, const uint8_t *data, size_t size) {
+    auto *inst = static_cast<DummyInstance *>(user_data);
+    constexpr size_t kStateSize = 4 + sizeof(float) * 3;
+    if (!inst || !data || size != kStateSize || std::memcmp(data, "DUM1", 4) != 0) {
+        return 0;
+    }
+    std::memcpy(inst->input_params.data(), data + 4, sizeof(float) * 3);
+    return 1;
+}
+
 void dummy_dump_info(void *) {
     std::printf("DummyBackend: built-in polyphonic test synthesizer (dummy://sine)\n");
 }
@@ -504,6 +540,9 @@ int dummy_create_instance(void *, double sample_rate, int32_t block_size, AudioP
     out_inst->load_preset = dummy_load_preset;
     out_inst->dump_info = dummy_dump_info;
     out_inst->destroy = dummy_destroy_instance;
+    out_inst->get_state = dummy_get_state;
+    out_inst->free_state = dummy_free_state;
+    out_inst->set_state = dummy_set_state;
     return 1;
 }
 

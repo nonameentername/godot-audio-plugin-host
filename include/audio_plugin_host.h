@@ -105,6 +105,24 @@ AUDIO_PLUGIN_HOST_API void audio_plugin_host_instance_free_string_list(AudioPlug
                                                                        AudioPluginHostStringList *list);
 AUDIO_PLUGIN_HOST_API int audio_plugin_host_instance_load_preset(AudioPluginHostHandle *handle, const char *preset);
 
+/* State serialization (ABI v2 backends) */
+AUDIO_PLUGIN_HOST_API int audio_plugin_host_instance_get_state(AudioPluginHostHandle *handle,
+                                                               AudioPluginHostBlob *out_state);
+AUDIO_PLUGIN_HOST_API void audio_plugin_host_instance_free_state(AudioPluginHostHandle *handle,
+                                                                 AudioPluginHostBlob *state);
+AUDIO_PLUGIN_HOST_API int audio_plugin_host_instance_set_state(AudioPluginHostHandle *handle, const uint8_t *data,
+                                                               size_t size);
+
+/* Native UI (ABI v2 backends; call on the main/UI thread) */
+AUDIO_PLUGIN_HOST_API int audio_plugin_host_instance_has_ui(AudioPluginHostHandle *handle);
+AUDIO_PLUGIN_HOST_API int audio_plugin_host_instance_open_ui(AudioPluginHostHandle *handle, const char *title);
+AUDIO_PLUGIN_HOST_API void audio_plugin_host_instance_close_ui(AudioPluginHostHandle *handle);
+AUDIO_PLUGIN_HOST_API void audio_plugin_host_instance_poll_ui(AudioPluginHostHandle *handle);
+AUDIO_PLUGIN_HOST_API int audio_plugin_host_instance_is_ui_open(AudioPluginHostHandle *handle);
+
+/* Pump platform application events when running without an external GUI framework (e.g. standalone CLI). */
+AUDIO_PLUGIN_HOST_API void audio_plugin_host_pump_os_events(void);
+
 /* Diagnostics */
 AUDIO_PLUGIN_HOST_API void audio_plugin_host_instance_dump_info(AudioPluginHostHandle *handle);
 

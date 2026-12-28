@@ -28,6 +28,8 @@ bool AudioPluginHostLayout::_set(const StringName &p_name, const Variant &p_valu
             entry.volume_db = p_value;
         } else if (what == "uri") {
             entry.uri = p_value;
+        } else if (what == "state") {
+            entry.state = p_value;
         } else {
             return false;
         }
@@ -61,6 +63,8 @@ bool AudioPluginHostLayout::_get(const StringName &p_name, Variant &r_ret) const
             r_ret = entry.volume_db;
         } else if (what == "uri") {
             r_ret = entry.uri;
+        } else if (what == "state") {
+            r_ret = entry.state;
         } else {
             return false;
         }
@@ -85,6 +89,10 @@ void AudioPluginHostLayout::_get_property_list(List<PropertyInfo> *p_list) const
                                        PROPERTY_USAGE_NO_EDITOR | PROPERTY_USAGE_INTERNAL));
         p_list->push_back(PropertyInfo(Variant::STRING, "plugin/" + itos(i) + "/uri", PROPERTY_HINT_NONE, "",
                                        PROPERTY_USAGE_NO_EDITOR | PROPERTY_USAGE_INTERNAL));
+        if (!instances[i].state.is_empty()) {
+            p_list->push_back(PropertyInfo(Variant::PACKED_BYTE_ARRAY, "plugin/" + itos(i) + "/state",
+                                           PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR | PROPERTY_USAGE_INTERNAL));
+        }
     }
 }
 

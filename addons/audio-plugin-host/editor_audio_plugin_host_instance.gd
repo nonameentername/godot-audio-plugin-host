@@ -11,6 +11,7 @@ var audio_value_preview_label: Label
 var solo: Button
 var mute: Button
 var bypass: Button
+var ui_btn: Button
 var options: MenuButton
 var tree: Tree
 var add_instrument: TreeItem
@@ -62,6 +63,7 @@ func _ready():
 	solo = $VBoxContainer/HBoxContainer/LeftHBox/solo
 	mute = $VBoxContainer/HBoxContainer/LeftHBox/mute
 	bypass = $VBoxContainer/HBoxContainer/LeftHBox/bypass
+	ui_btn = $VBoxContainer/HBoxContainer/LeftHBox/ui
 	options = $VBoxContainer/HBoxContainer/RightHBox/options
 	tree = $VBoxContainer/Tree
 	plugin_uri_label = $VBoxContainer/HBoxContainer3/LeftHBox/Label
@@ -220,6 +222,8 @@ func _process(_delta):
 			)
 
 		_update_channel_vu(channels[i], real_peak)
+
+	_sync_ui_button()
 
 
 func _update_channel_vu(channel, real_peak):
@@ -387,6 +391,11 @@ func _update_theme():
 	bypass.add_theme_color_override("icon_pressed_color", bypass_color)
 	bypass.icon = get_theme_icon("AudioBusBypass", "EditorIcons")
 
+	if ui_btn:
+		var ui_color = Color(0.4, 0.9, 0.55) if dark_theme else Color(0.2, 0.72, 0.35)
+		ui_btn.add_theme_color_override("icon_pressed_color", ui_color)
+		ui_btn.icon = get_theme_icon("Edit", "EditorIcons")
+
 	options.icon = get_theme_icon("GuiTabMenuHl", "EditorIcons")
 
 	audio_value_preview_label.add_theme_color_override(
@@ -528,6 +537,7 @@ func update_instance():
 	solo.button_pressed = AudioPluginHostServer.is_solo(index)
 	mute.button_pressed = AudioPluginHostServer.is_mute(index)
 	bypass.button_pressed = AudioPluginHostServer.is_bypassing(index)
+	_sync_ui_button()
 
 	var plugin_uri := AudioPluginHostServer.get_uri(index)
 
@@ -600,6 +610,34 @@ func _bypass_toggled():
 	undo_redo.commit_action()
 
 	updating_instance = false
+
+
+func _sync_ui_button():
+	if not ui_btn:
+		return
+	var inst_name := AudioPluginHostServer.get_instance_name(get_index())
+	var inst := AudioPluginHostServer.get_instance(inst_name)
+	if inst == null or not inst.has_ui():
+		ui_btn.disabled = true
+		ui_btn.set_pressed_no_signal(false)
+		return
+	ui_btn.disabled = false
+	ui_btn.set_pressed_no_signal(inst.is_ui_open())
+
+
+func _ui_toggled():
+	var inst_name := AudioPluginHostServer.get_instance_name(get_index())
+	var inst := AudioPluginHostServer.get_instance(inst_name)
+	if inst == null:
+		ui_btn.set_pressed_no_signal(false)
+		return
+
+	if ui_btn.is_pressed():
+		if not inst.open_ui():
+			ui_btn.set_pressed_no_signal(false)
+	else:
+		inst.close_ui()
+		AudioPluginHostServer.set_edited(true)
 
 
 func _name_changed(new_name: String):

@@ -61,6 +61,7 @@ public:
 
     bool load_backend(const String &p_library_path);
     int load_backends_dir(const String &p_dir_path);
+    void set_search_path(const String &p_format_id, const String &p_path);
 
     PackedStringArray get_backends() const;
     String get_backend_display_name(const String &p_format_id) const;

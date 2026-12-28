@@ -4,6 +4,7 @@
 #include "backend_manager.h"
 #include "version_generated.gen.h"
 
+#include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/os.hpp>
@@ -91,6 +92,35 @@ void AudioPluginHostServer::add_property(const String &p_name, const Variant &p_
     }
 }
 
+static String resolve_host_dir_path(const String &p_path) {
+    if (p_path.is_empty()) {
+        return String();
+    }
+
+    ProjectSettings *ps = ProjectSettings::get_singleton();
+    Engine *engine = Engine::get_singleton();
+    if (engine != nullptr && !engine->is_editor_hint() && p_path.begins_with("res://")) {
+        OS *os = OS::get_singleton();
+        if (os != nullptr) {
+            String exe_dir = os->get_executable_path().get_base_dir();
+            String rel = p_path.trim_prefix("res://");
+            String candidate = rel.is_empty() ? exe_dir : exe_dir.path_join(rel);
+            if (DirAccess::dir_exists_absolute(candidate)) {
+                return candidate;
+            }
+#if defined(__APPLE__)
+            String bundle_res = exe_dir.path_join("../Resources");
+            String mac_candidate = rel.is_empty() ? bundle_res : bundle_res.path_join(rel);
+            if (DirAccess::dir_exists_absolute(mac_candidate)) {
+                return mac_candidate;
+            }
+#endif
+        }
+    }
+
+    return ps != nullptr ? ps->globalize_path(p_path) : p_path;
+}
+
 void AudioPluginHostServer::discover_backends() {
     if (host_context == nullptr) {
         return;
@@ -113,7 +143,7 @@ void AudioPluginHostServer::discover_backends() {
     if (ps != nullptr && ps->has_setting("audio/audio-plugin-host/backends_path")) {
         String custom_dir = ps->get_setting("audio/audio-plugin-host/backends_path");
         if (!custom_dir.is_empty()) {
-            String abs_dir = ps->globalize_path(custom_dir);
+            String abs_dir = resolve_host_dir_path(custom_dir);
             CharString utf8 = abs_dir.utf8();
             audio_plugin_host_load_backends_dir(host_context, utf8.get_data());
         }
@@ -139,12 +169,22 @@ void AudioPluginHostServer::apply_backend_search_paths() {
         if (ps != nullptr && ps->has_setting(setting_name)) {
             String path = ps->get_setting(setting_name);
             if (!path.is_empty()) {
-                String abs_path = ps->globalize_path(path);
+                String abs_path = resolve_host_dir_path(path);
                 CharString utf8 = abs_path.utf8();
                 audio_plugin_host_set_search_path(host_context, fmt, utf8.get_data());
             }
         }
     }
+}
+
+void AudioPluginHostServer::set_search_path(const String &p_format_id, const String &p_path) {
+    if (host_context == nullptr || p_format_id.is_empty()) {
+        return;
+    }
+    String abs_path = resolve_host_dir_path(p_path);
+    CharString fmt_utf8 = p_format_id.utf8();
+    CharString path_utf8 = abs_path.utf8();
+    audio_plugin_host_set_search_path(host_context, fmt_utf8.get_data(), path_utf8.get_data());
 }
 
 void AudioPluginHostServer::initialize() {
@@ -227,10 +267,7 @@ int AudioPluginHostServer::load_backends_dir(const String &p_dir_path) {
         return 0;
     }
 
-    String abs_path = p_dir_path;
-    if (ProjectSettings::get_singleton() != nullptr) {
-        abs_path = ProjectSettings::get_singleton()->globalize_path(p_dir_path);
-    }
+    String abs_path = resolve_host_dir_path(p_dir_path);
     CharString utf8 = abs_path.utf8();
     const int loaded = audio_plugin_host_load_backends_dir(host_context, utf8.get_data());
     if (loaded > 0) {
@@ -768,6 +805,7 @@ void AudioPluginHostServer::_bind_methods() {
 
     ClassDB::bind_method(D_METHOD("load_backend", "library_path"), &AudioPluginHostServer::load_backend);
     ClassDB::bind_method(D_METHOD("load_backends_dir", "dir_path"), &AudioPluginHostServer::load_backends_dir);
+    ClassDB::bind_method(D_METHOD("set_search_path", "format_id", "path"), &AudioPluginHostServer::set_search_path);
     ClassDB::bind_method(D_METHOD("get_backends"), &AudioPluginHostServer::get_backends);
     ClassDB::bind_method(D_METHOD("get_backend_display_name", "format_id"),
                          &AudioPluginHostServer::get_backend_display_name);

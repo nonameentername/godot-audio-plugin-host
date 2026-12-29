@@ -372,6 +372,66 @@ int audio_plugin_host_instance_load_preset(AudioPluginHostHandle *handle, const 
     return handle->inst->vtable.load_preset(handle->inst->vtable.user_data, preset);
 }
 
+int audio_plugin_host_instance_get_state(AudioPluginHostHandle *handle, AudioPluginHostBlob *out_state) {
+    if (handle == nullptr || !handle->inst) {
+        return 0;
+    }
+    return handle->inst->get_state(out_state);
+}
+
+void audio_plugin_host_instance_free_state(AudioPluginHostHandle *handle, AudioPluginHostBlob *state) {
+    if (handle == nullptr || !handle->inst) {
+        return;
+    }
+    handle->inst->free_state(state);
+}
+
+int audio_plugin_host_instance_set_state(AudioPluginHostHandle *handle, const uint8_t *data, size_t size) {
+    if (handle == nullptr || !handle->inst) {
+        return 0;
+    }
+    return handle->inst->set_state(data, size);
+}
+
+int audio_plugin_host_instance_has_ui(AudioPluginHostHandle *handle) {
+    if (handle == nullptr || !handle->inst) {
+        return AUDIO_PLUGIN_HOST_UI_NONE;
+    }
+    return handle->inst->has_ui();
+}
+
+int audio_plugin_host_instance_open_ui(AudioPluginHostHandle *handle, const char *title) {
+    if (handle == nullptr || !handle->inst) {
+        return 0;
+    }
+    return handle->inst->open_ui(title ? title : "") ? 1 : 0;
+}
+
+void audio_plugin_host_instance_close_ui(AudioPluginHostHandle *handle) {
+    if (handle == nullptr || !handle->inst) {
+        return;
+    }
+    handle->inst->close_ui();
+}
+
+void audio_plugin_host_instance_poll_ui(AudioPluginHostHandle *handle) {
+    if (handle == nullptr || !handle->inst) {
+        return;
+    }
+    handle->inst->poll_ui();
+}
+
+int audio_plugin_host_instance_is_ui_open(AudioPluginHostHandle *handle) {
+    if (handle == nullptr || !handle->inst) {
+        return 0;
+    }
+    return handle->inst->is_ui_open() ? 1 : 0;
+}
+
+void audio_plugin_host_pump_os_events(void) {
+    audio_plugin_host::NativePluginWindow::pump_os_events();
+}
+
 void audio_plugin_host_instance_dump_info(AudioPluginHostHandle *handle) {
     if (handle == nullptr || !handle->inst || !handle->inst->valid) {
         return;

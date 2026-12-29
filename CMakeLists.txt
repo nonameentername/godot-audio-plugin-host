@@ -29,12 +29,14 @@ option(AUDIO_PLUGIN_HOST_INSTALL "Generate CMake install targets" ON)
 set(CORE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/core/backend_manager.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/audio_plugin_host_c_api.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/native_window.cpp
 )
 
 set(CORE_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/include/audio_plugin_host_backend.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/audio_plugin_host.h
     ${CMAKE_CURRENT_SOURCE_DIR}/core/backend_manager.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/native_window.h
 )
 
 # Header-only target for format backend implementations (CLAP, LV2, VST3, AU)
@@ -68,6 +70,10 @@ if(AUDIO_PLUGIN_HOST_BUILD_STATIC)
     )
     if(UNIX AND NOT APPLE)
         target_link_libraries(audio_plugin_host_static PUBLIC ${CMAKE_DL_LIBS})
+    elseif(APPLE)
+        target_link_libraries(audio_plugin_host_static PUBLIC "-framework AppKit" "-framework CoreGraphics" objc)
+    elseif(WIN32)
+        target_link_libraries(audio_plugin_host_static PUBLIC user32 gdi32)
     endif()
 endif()
 
@@ -92,6 +98,10 @@ if(AUDIO_PLUGIN_HOST_BUILD_SHARED)
     )
     if(UNIX AND NOT APPLE)
         target_link_libraries(audiopluginhost PRIVATE ${CMAKE_DL_LIBS})
+    elseif(APPLE)
+        target_link_libraries(audiopluginhost PRIVATE "-framework AppKit" "-framework CoreGraphics" objc)
+    elseif(WIN32)
+        target_link_libraries(audiopluginhost PRIVATE user32 gdi32)
     endif()
     if(MINGW)
         set_target_properties(audiopluginhost PROPERTIES PREFIX "")
@@ -119,6 +129,10 @@ if(AUDIO_PLUGIN_HOST_BUILD_CLI)
         )
         if(UNIX AND NOT APPLE)
             target_link_libraries(audio-plugin-host PRIVATE ${CMAKE_DL_LIBS})
+        elseif(APPLE)
+            target_link_libraries(audio-plugin-host PRIVATE "-framework AppKit" "-framework CoreGraphics" objc)
+        elseif(WIN32)
+            target_link_libraries(audio-plugin-host PRIVATE user32 gdi32)
         endif()
     endif()
     set_target_properties(audio-plugin-host PROPERTIES

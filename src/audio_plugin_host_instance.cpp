@@ -9,6 +9,8 @@
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
+#include <cstring>
+
 using namespace godot;
 
 AudioPluginHostInstance::AudioPluginHostInstance() {
@@ -32,6 +34,7 @@ AudioPluginHostInstance::~AudioPluginHostInstance() {
 
 void AudioPluginHostInstance::destroy_host_handle() {
     if (host_handle != nullptr) {
+        audio_plugin_host_instance_close_ui(host_handle);
         audio_plugin_host_destroy_instance(host_handle);
         host_handle = nullptr;
     }
@@ -112,6 +115,12 @@ void AudioPluginHostInstance::configure() {
         return;
     }
 
+    if (!pending_state.is_empty()) {
+        audio_plugin_host_instance_set_state(host_handle, pending_state.ptr(),
+                                             static_cast<size_t>(pending_state.size()));
+        pending_state.clear();
+    }
+
     const int in_param_count = audio_plugin_host_instance_get_input_parameter_count(host_handle);
     for (int i = 0; i < in_param_count; i++) {
         AudioPluginHostParamInfo info{};
@@ -180,6 +189,7 @@ void AudioPluginHostInstance::finish() {
 }
 
 void AudioPluginHostInstance::reset() {
+    close_ui();
     bool prev_initialized = initialized;
     initialized = false;
     stop_thread();
@@ -591,6 +601,7 @@ const String &AudioPluginHostInstance::get_instance_name() const {
 }
 
 void AudioPluginHostInstance::set_uri(const String &p_uri) {
+    pending_state.clear();
     reset();
     uri = p_uri;
     configure();
@@ -655,6 +666,78 @@ void AudioPluginHostInstance::load_preset(const String &p_preset) {
     }
     CharString preset_utf8 = p_preset.utf8();
     audio_plugin_host_instance_load_preset(host_handle, preset_utf8.get_data());
+}
+
+PackedByteArray AudioPluginHostInstance::get_state() const {
+    PackedByteArray out;
+    if (host_handle == nullptr) {
+        return pending_state;
+    }
+    AudioPluginHostBlob blob{};
+    if (audio_plugin_host_instance_get_state(host_handle, &blob) != 0) {
+        if (blob.data != nullptr && blob.size > 0) {
+            out.resize(static_cast<int64_t>(blob.size));
+            std::memcpy(out.ptrw(), blob.data, blob.size);
+        }
+        audio_plugin_host_instance_free_state(host_handle, &blob);
+    }
+    return out;
+}
+
+bool AudioPluginHostInstance::set_state(const PackedByteArray &p_state) {
+    if (host_handle == nullptr) {
+        pending_state = p_state;
+        return !p_state.is_empty();
+    }
+    if (p_state.is_empty()) {
+        return false;
+    }
+    return audio_plugin_host_instance_set_state(host_handle, p_state.ptr(), static_cast<size_t>(p_state.size())) != 0;
+}
+
+bool AudioPluginHostInstance::has_ui() const {
+    if (host_handle == nullptr) {
+        return false;
+    }
+    return audio_plugin_host_instance_has_ui(host_handle) != AUDIO_PLUGIN_HOST_UI_NONE;
+}
+
+bool AudioPluginHostInstance::open_ui() {
+    if (host_handle == nullptr) {
+        return false;
+    }
+    String title = instance_name;
+    AudioPluginHostServer *server = AudioPluginHostServer::get_singleton();
+    if (server != nullptr && !uri.is_empty()) {
+        String plugin_name = server->get_plugin_name(uri);
+        if (!plugin_name.is_empty()) {
+            title = title.is_empty() ? plugin_name : (title + " - " + plugin_name);
+        }
+    }
+    if (title.is_empty()) {
+        title = "Audio Plugin";
+    }
+    CharString title_utf8 = title.utf8();
+    return audio_plugin_host_instance_open_ui(host_handle, title_utf8.get_data()) != 0;
+}
+
+void AudioPluginHostInstance::close_ui() {
+    if (host_handle != nullptr) {
+        audio_plugin_host_instance_close_ui(host_handle);
+    }
+}
+
+bool AudioPluginHostInstance::is_ui_open() const {
+    if (host_handle == nullptr) {
+        return false;
+    }
+    return audio_plugin_host_instance_is_ui_open(host_handle) != 0;
+}
+
+void AudioPluginHostInstance::poll_ui() {
+    if (host_handle != nullptr) {
+        audio_plugin_host_instance_poll_ui(host_handle);
+    }
 }
 
 double AudioPluginHostInstance::get_time_since_last_mix() const {
@@ -725,6 +808,14 @@ void AudioPluginHostInstance::_bind_methods() {
 
     ClassDB::bind_method(D_METHOD("get_presets"), &AudioPluginHostInstance::get_presets);
     ClassDB::bind_method(D_METHOD("load_preset", "preset"), &AudioPluginHostInstance::load_preset);
+
+    ClassDB::bind_method(D_METHOD("get_state"), &AudioPluginHostInstance::get_state);
+    ClassDB::bind_method(D_METHOD("set_state", "state"), &AudioPluginHostInstance::set_state);
+
+    ClassDB::bind_method(D_METHOD("has_ui"), &AudioPluginHostInstance::has_ui);
+    ClassDB::bind_method(D_METHOD("open_ui"), &AudioPluginHostInstance::open_ui);
+    ClassDB::bind_method(D_METHOD("close_ui"), &AudioPluginHostInstance::close_ui);
+    ClassDB::bind_method(D_METHOD("is_ui_open"), &AudioPluginHostInstance::is_ui_open);
 
     ClassDB::bind_method(D_METHOD("set_active", "active"), &AudioPluginHostInstance::set_active);
     ClassDB::bind_method(D_METHOD("is_active"), &AudioPluginHostInstance::is_active);

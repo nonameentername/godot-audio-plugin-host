@@ -52,6 +52,10 @@ func _process(_delta):
 	pass
 
 
+func _exit_tree():
+	AudioPluginHostServer.close_all_uis()
+
+
 func _notification(what):
 	match what:
 		NOTIFICATION_ENTER_TREE:

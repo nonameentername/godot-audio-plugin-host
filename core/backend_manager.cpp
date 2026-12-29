@@ -30,7 +30,8 @@ void close_library(void *handle) {
 }
 
 bool validate_backend_vtable(const AudioPluginHostBackend &b) {
-    if (b.abi_version != AUDIO_PLUGIN_HOST_BACKEND_ABI_VERSION) {
+    if (b.abi_version < AUDIO_PLUGIN_HOST_BACKEND_ABI_VERSION_MIN ||
+        b.abi_version > AUDIO_PLUGIN_HOST_BACKEND_ABI_VERSION) {
         return false;
     }
     if (b.format_id == nullptr || b.format_id[0] == '\0' || b.display_name == nullptr) {
@@ -88,11 +89,180 @@ LoadedBackend::~LoadedBackend() {
 }
 
 InstanceHandle::~InstanceHandle() {
+    close_ui();
     if (valid && vtable.destroy != nullptr) {
         vtable.destroy(vtable.user_data);
     }
     vtable = AudioPluginHostBackendInstance{};
     valid = false;
+}
+
+int InstanceHandle::s_request_resize(void *host_data, int32_t width, int32_t height) {
+    auto *self = static_cast<InstanceHandle *>(host_data);
+    if (self == nullptr || !self->ui_window || width <= 0 || height <= 0) {
+        return 0;
+    }
+    self->ui_window->resize(width, height);
+    return 1;
+}
+
+void InstanceHandle::s_request_close(void *host_data) {
+    auto *self = static_cast<InstanceHandle *>(host_data);
+    if (self != nullptr) {
+        self->ui_close_requested.store(true);
+    }
+}
+
+int InstanceHandle::get_state(AudioPluginHostBlob *out_state) {
+    if (!valid || out_state == nullptr) {
+        return 0;
+    }
+    out_state->data = nullptr;
+    out_state->size = 0;
+    if (abi_version < 2 || vtable.get_state == nullptr) {
+        return 0;
+    }
+    return vtable.get_state(vtable.user_data, out_state);
+}
+
+void InstanceHandle::free_state(AudioPluginHostBlob *state) {
+    if (!valid || state == nullptr) {
+        return;
+    }
+    if (abi_version >= 2 && vtable.free_state != nullptr) {
+        vtable.free_state(vtable.user_data, state);
+    } else {
+        state->data = nullptr;
+        state->size = 0;
+    }
+}
+
+int InstanceHandle::set_state(const uint8_t *data, size_t size) {
+    if (!valid || abi_version < 2 || vtable.set_state == nullptr) {
+        return 0;
+    }
+    if (data == nullptr && size > 0) {
+        return 0;
+    }
+    return vtable.set_state(vtable.user_data, data, size);
+}
+
+int InstanceHandle::has_ui() const {
+    if (!valid || abi_version < 2 || vtable.has_ui == nullptr || vtable.open_ui == nullptr) {
+        return AUDIO_PLUGIN_HOST_UI_NONE;
+    }
+    return vtable.has_ui(vtable.user_data);
+}
+
+bool InstanceHandle::open_ui(const std::string &title) {
+    if (!valid || abi_version < 2 || vtable.has_ui == nullptr || vtable.open_ui == nullptr) {
+        return false;
+    }
+    if (ui_open) {
+        if (ui_window) {
+            ui_window->show();
+        }
+        return true;
+    }
+
+    const int ui_type = vtable.has_ui(vtable.user_data);
+    if (ui_type == AUDIO_PLUGIN_HOST_UI_NONE) {
+        return false;
+    }
+
+    AudioPluginHostUiHostCallbacks callbacks{};
+    callbacks.host_data = this;
+    callbacks.request_resize = &InstanceHandle::s_request_resize;
+    callbacks.request_close = &InstanceHandle::s_request_close;
+
+    int32_t width = 640;
+    int32_t height = 480;
+    int resizable = 1;
+    ui_close_requested.store(false);
+
+    ScopedGlContextGuard gl_guard;
+
+    if (ui_type == AUDIO_PLUGIN_HOST_UI_EMBEDDED) {
+        auto win = std::make_unique<NativePluginWindow>();
+        if (!win->create(title.empty() ? uri : title, width, height, true)) {
+            return false;
+        }
+        win->set_close_callback([this]() { ui_close_requested.store(true); });
+        win->set_resize_callback([this](int32_t w, int32_t h) {
+            if (ui_open && abi_version >= 2 && vtable.resize_ui != nullptr) {
+                ScopedGlContextGuard resize_gl_guard;
+                vtable.resize_ui(vtable.user_data, w, h);
+            }
+        });
+
+        ui_window = std::move(win);
+        if (vtable.open_ui(vtable.user_data, ui_window->get_api(), ui_window->get_native_handle(), &callbacks, &width,
+                           &height, &resizable) == 0) {
+            ui_window->close();
+            ui_window.reset();
+            return false;
+        }
+
+        if (width > 0 && height > 0) {
+            ui_window->resize(width, height);
+        }
+        ui_window->set_resizable(resizable != 0);
+        ui_window->show();
+        ui_open = true;
+        return true;
+    }
+
+    if (ui_type == AUDIO_PLUGIN_HOST_UI_FLOATING) {
+        if (vtable.open_ui(vtable.user_data, nullptr, nullptr, &callbacks, &width, &height, &resizable) == 0) {
+            return false;
+        }
+        ui_open = true;
+        return true;
+    }
+
+    return false;
+}
+
+void InstanceHandle::close_ui() {
+    if (!ui_open && !ui_window) {
+        return;
+    }
+    ScopedGlContextGuard gl_guard;
+    const bool was_open = ui_open;
+    ui_open = false;
+    ui_close_requested.store(false);
+
+    if (was_open && valid && abi_version >= 2 && vtable.close_ui != nullptr) {
+        vtable.close_ui(vtable.user_data);
+    }
+    if (ui_window) {
+        ui_window->close();
+        ui_window.reset();
+    }
+}
+
+void InstanceHandle::poll_ui() {
+    if (!ui_open) {
+        return;
+    }
+    ScopedGlContextGuard gl_guard;
+    if (ui_window) {
+        ui_window->poll();
+    }
+    if (ui_close_requested.exchange(false)) {
+        close_ui();
+        return;
+    }
+    if (valid && abi_version >= 2 && vtable.poll_ui != nullptr) {
+        vtable.poll_ui(vtable.user_data);
+    }
+    if (ui_close_requested.exchange(false)) {
+        close_ui();
+    }
+}
+
+bool InstanceHandle::is_ui_open() const {
+    return ui_open;
 }
 
 BackendManager::~BackendManager() {
@@ -368,6 +538,7 @@ std::unique_ptr<InstanceHandle> BackendManager::create_instance(const std::strin
 
     auto handle = std::make_unique<InstanceHandle>();
     handle->vtable = inst;
+    handle->abi_version = backend->vtable.abi_version;
     handle->format_id = backend->format_id;
     handle->uri = uri;
     handle->valid = true;

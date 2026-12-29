@@ -862,4 +862,226 @@ void NativePluginWindow::pump_os_events() {
 
 #endif
 
+// ============================================================================
+// ScopedGlContextGuard — save/restore host OpenGL context around plugin UI calls
+// ============================================================================
+
+#if defined(_WIN32)
+
+ScopedGlContextGuard::ScopedGlContextGuard() {
+    HMODULE gl = GetModuleHandleA("opengl32.dll");
+    if (gl == nullptr) {
+        return;
+    }
+    using WglGetCurrentDCFn = HDC(WINAPI *)();
+    using WglGetCurrentContextFn = HGLRC(WINAPI *)();
+    auto get_dc = reinterpret_cast<WglGetCurrentDCFn>(GetProcAddress(gl, "wglGetCurrentDC"));
+    auto get_ctx = reinterpret_cast<WglGetCurrentContextFn>(GetProcAddress(gl, "wglGetCurrentContext"));
+    if (get_dc == nullptr || get_ctx == nullptr) {
+        return;
+    }
+    HGLRC ctx = get_ctx();
+    HDC dc = get_dc();
+    if (ctx != nullptr && dc != nullptr) {
+        primary_display = dc;
+        primary_context = ctx;
+    }
+}
+
+ScopedGlContextGuard::~ScopedGlContextGuard() {
+    if (primary_context == nullptr || primary_display == nullptr) {
+        return;
+    }
+    HMODULE gl = GetModuleHandleA("opengl32.dll");
+    if (gl == nullptr) {
+        return;
+    }
+    using WglGetCurrentDCFn = HDC(WINAPI *)();
+    using WglGetCurrentContextFn = HGLRC(WINAPI *)();
+    using WglMakeCurrentFn = BOOL(WINAPI *)(HDC, HGLRC);
+    auto get_dc = reinterpret_cast<WglGetCurrentDCFn>(GetProcAddress(gl, "wglGetCurrentDC"));
+    auto get_ctx = reinterpret_cast<WglGetCurrentContextFn>(GetProcAddress(gl, "wglGetCurrentContext"));
+    auto make_cur = reinterpret_cast<WglMakeCurrentFn>(GetProcAddress(gl, "wglMakeCurrent"));
+    if (make_cur == nullptr) {
+        return;
+    }
+    if (get_ctx == nullptr || get_dc == nullptr || get_ctx() != static_cast<HGLRC>(primary_context) ||
+        get_dc() != static_cast<HDC>(primary_display)) {
+        make_cur(static_cast<HDC>(primary_display), static_cast<HGLRC>(primary_context));
+    }
+}
+
+#elif defined(__APPLE__)
+
+ScopedGlContextGuard::ScopedGlContextGuard() {
+    id cls = reinterpret_cast<id>(objc_getClass("NSOpenGLContext"));
+    if (cls == nullptr) {
+        return;
+    }
+    id ctx = objc_send<id>(cls, "currentContext");
+    if (ctx != nullptr) {
+        objc_send<id>(ctx, "retain");
+        primary_context = static_cast<void *>(ctx);
+    }
+}
+
+ScopedGlContextGuard::~ScopedGlContextGuard() {
+    if (primary_context == nullptr) {
+        return;
+    }
+    id saved = static_cast<id>(primary_context);
+    id cls = reinterpret_cast<id>(objc_getClass("NSOpenGLContext"));
+    id cur = cls != nullptr ? objc_send<id>(cls, "currentContext") : nullptr;
+    if (cur != saved) {
+        objc_send<void>(saved, "makeCurrentContext");
+    }
+    objc_send<void>(saved, "release");
+    primary_context = nullptr;
+}
+
+#else
+
+namespace {
+
+struct GlxApi {
+    void *(*get_current_display)() = nullptr;
+    void *(*get_current_context)() = nullptr;
+    unsigned long (*get_current_drawable)() = nullptr;
+    unsigned long (*get_current_read_drawable)() = nullptr;
+    int (*make_context_current)(void *, unsigned long, unsigned long, void *) = nullptr;
+    int (*make_current)(void *, unsigned long, void *) = nullptr;
+    bool loaded = false;
+
+    void try_load() {
+        if (loaded) {
+            return;
+        }
+        void *lib = dlopen("libGLX.so.0", RTLD_LAZY | RTLD_NOLOAD);
+        if (lib == nullptr) {
+            lib = dlopen("libGL.so.1", RTLD_LAZY | RTLD_NOLOAD);
+        }
+        auto resolve = [&](const char *sym) -> void * {
+            void *fn = lib != nullptr ? dlsym(lib, sym) : nullptr;
+            if (fn == nullptr) {
+                fn = dlsym(RTLD_DEFAULT, sym);
+            }
+            return fn;
+        };
+        get_current_display = reinterpret_cast<void *(*)()>(resolve("glXGetCurrentDisplay"));
+        get_current_context = reinterpret_cast<void *(*)()>(resolve("glXGetCurrentContext"));
+        get_current_drawable = reinterpret_cast<unsigned long (*)()>(resolve("glXGetCurrentDrawable"));
+        get_current_read_drawable = reinterpret_cast<unsigned long (*)()>(resolve("glXGetCurrentReadDrawable"));
+        make_context_current =
+            reinterpret_cast<int (*)(void *, unsigned long, unsigned long, void *)>(resolve("glXMakeContextCurrent"));
+        make_current = reinterpret_cast<int (*)(void *, unsigned long, void *)>(resolve("glXMakeCurrent"));
+        if (get_current_display && get_current_context && get_current_drawable &&
+            (make_context_current || make_current)) {
+            loaded = true;
+        }
+    }
+};
+
+struct EglApi {
+    static constexpr int kEglDraw = 0x3059;
+    static constexpr int kEglRead = 0x305A;
+
+    void *(*get_current_display)() = nullptr;
+    void *(*get_current_context)() = nullptr;
+    void *(*get_current_surface)(int) = nullptr;
+    unsigned int (*make_current)(void *, void *, void *, void *) = nullptr;
+    bool loaded = false;
+
+    void try_load() {
+        if (loaded) {
+            return;
+        }
+        void *lib = dlopen("libEGL.so.1", RTLD_LAZY | RTLD_NOLOAD);
+        if (lib == nullptr) {
+            return;
+        }
+        get_current_display = reinterpret_cast<void *(*)()>(dlsym(lib, "eglGetCurrentDisplay"));
+        get_current_context = reinterpret_cast<void *(*)()>(dlsym(lib, "eglGetCurrentContext"));
+        get_current_surface = reinterpret_cast<void *(*)(int)>(dlsym(lib, "eglGetCurrentSurface"));
+        make_current = reinterpret_cast<unsigned int (*)(void *, void *, void *, void *)>(dlsym(lib, "eglMakeCurrent"));
+        if (get_current_display && get_current_context && get_current_surface && make_current) {
+            loaded = true;
+        }
+    }
+};
+
+GlxApi &get_glx() {
+    static GlxApi api;
+    api.try_load();
+    return api;
+}
+
+EglApi &get_egl() {
+    static EglApi api;
+    api.try_load();
+    return api;
+}
+
+} // namespace
+
+ScopedGlContextGuard::ScopedGlContextGuard() {
+    auto &glx = get_glx();
+    if (glx.loaded) {
+        void *ctx = glx.get_current_context();
+        void *dpy = glx.get_current_display();
+        if (ctx != nullptr && dpy != nullptr) {
+            primary_display = dpy;
+            primary_context = ctx;
+            primary_draw = static_cast<uintptr_t>(glx.get_current_drawable());
+            primary_read =
+                glx.get_current_read_drawable ? static_cast<uintptr_t>(glx.get_current_read_drawable()) : primary_draw;
+        }
+    }
+
+    auto &egl = get_egl();
+    if (egl.loaded) {
+        void *ctx = egl.get_current_context();
+        void *dpy = egl.get_current_display();
+        if (ctx != nullptr && dpy != nullptr) {
+            secondary_display = dpy;
+            secondary_context = ctx;
+            secondary_draw = egl.get_current_surface(EglApi::kEglDraw);
+            secondary_read = egl.get_current_surface(EglApi::kEglRead);
+        }
+    }
+}
+
+ScopedGlContextGuard::~ScopedGlContextGuard() {
+    if (primary_context != nullptr && primary_display != nullptr) {
+        auto &glx = get_glx();
+        if (glx.loaded) {
+            void *cur_ctx = glx.get_current_context();
+            void *cur_dpy = glx.get_current_display();
+            const uintptr_t cur_draw = static_cast<uintptr_t>(glx.get_current_drawable());
+            if (cur_ctx != primary_context || cur_dpy != primary_display || cur_draw != primary_draw) {
+                if (glx.make_context_current != nullptr) {
+                    glx.make_context_current(primary_display, static_cast<unsigned long>(primary_draw),
+                                             static_cast<unsigned long>(primary_read ? primary_read : primary_draw),
+                                             primary_context);
+                } else if (glx.make_current != nullptr) {
+                    glx.make_current(primary_display, static_cast<unsigned long>(primary_draw), primary_context);
+                }
+            }
+        }
+    }
+
+    if (secondary_context != nullptr && secondary_display != nullptr) {
+        auto &egl = get_egl();
+        if (egl.loaded) {
+            void *cur_ctx = egl.get_current_context();
+            void *cur_dpy = egl.get_current_display();
+            void *cur_draw = egl.get_current_surface(EglApi::kEglDraw);
+            if (cur_ctx != secondary_context || cur_dpy != secondary_display || cur_draw != secondary_draw) {
+                egl.make_current(secondary_display, secondary_draw, secondary_read, secondary_context);
+            }
+        }
+    }
+}
+
+#endif
+
 } // namespace audio_plugin_host

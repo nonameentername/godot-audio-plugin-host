@@ -67,6 +67,35 @@ private:
     std::unique_ptr<Impl> impl;
 };
 
+/**
+ * RAII guard that saves and restores the calling thread's active OpenGL context
+ * (GLX/EGL on Linux, WGL on Windows, NSOpenGLContext on macOS).
+ *
+ * OpenGL-based plugin UIs (DPF/Pugl, JUCE, NanoVG, etc.) call glXMakeCurrent /
+ * wglMakeCurrent / makeCurrentContext when creating, drawing, or destroying their
+ * windows on the main thread and often unbind the context afterward. Restoring the
+ * host's context prevents crashes in OpenGL hosts like Godot's Compatibility renderer.
+ */
+class ScopedGlContextGuard {
+public:
+    ScopedGlContextGuard();
+    ~ScopedGlContextGuard();
+
+    ScopedGlContextGuard(const ScopedGlContextGuard &) = delete;
+    ScopedGlContextGuard &operator=(const ScopedGlContextGuard &) = delete;
+
+private:
+    void *primary_display = nullptr;
+    void *primary_context = nullptr;
+    uintptr_t primary_draw = 0;
+    uintptr_t primary_read = 0;
+
+    void *secondary_display = nullptr;
+    void *secondary_context = nullptr;
+    void *secondary_draw = nullptr;
+    void *secondary_read = nullptr;
+};
+
 } // namespace audio_plugin_host
 
 #endif /* GODOT_AUDIO_PLUGIN_HOST_NATIVE_WINDOW_H */

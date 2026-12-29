@@ -180,6 +180,8 @@ bool InstanceHandle::open_ui(const std::string &title) {
     int resizable = 1;
     ui_close_requested.store(false);
 
+    ScopedGlContextGuard gl_guard;
+
     if (ui_type == AUDIO_PLUGIN_HOST_UI_EMBEDDED) {
         auto win = std::make_unique<NativePluginWindow>();
         if (!win->create(title.empty() ? uri : title, width, height, true)) {
@@ -188,6 +190,7 @@ bool InstanceHandle::open_ui(const std::string &title) {
         win->set_close_callback([this]() { ui_close_requested.store(true); });
         win->set_resize_callback([this](int32_t w, int32_t h) {
             if (ui_open && abi_version >= 2 && vtable.resize_ui != nullptr) {
+                ScopedGlContextGuard resize_gl_guard;
                 vtable.resize_ui(vtable.user_data, w, h);
             }
         });
@@ -224,6 +227,7 @@ void InstanceHandle::close_ui() {
     if (!ui_open && !ui_window) {
         return;
     }
+    ScopedGlContextGuard gl_guard;
     const bool was_open = ui_open;
     ui_open = false;
     ui_close_requested.store(false);
@@ -241,6 +245,7 @@ void InstanceHandle::poll_ui() {
     if (!ui_open) {
         return;
     }
+    ScopedGlContextGuard gl_guard;
     if (ui_window) {
         ui_window->poll();
     }
